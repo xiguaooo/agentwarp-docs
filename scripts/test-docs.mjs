@@ -35,18 +35,23 @@ const EXPECTED_DOCS = [
 
 const errors = []
 
-console.log(`🔍 [1/4] 检查 ${EXPECTED_DOCS.length} 篇文档与 GitHub Pages 工作流是否齐全...`)
+console.log(`🔍 [1/4] 检查 ${EXPECTED_DOCS.length} 篇文档、品牌图标与 GitHub Pages 工作流是否齐全...`)
 for (const relPath of EXPECTED_DOCS) {
   const fullPath = path.join(DOCS_DIR, relPath)
   if (!fs.existsSync(fullPath)) {
     errors.push(`缺少文档文件: docs/${relPath}`)
   }
 }
+for (const asset of ['public/logo.png', 'public/favicon.png']) {
+  if (!fs.existsSync(path.join(DOCS_DIR, asset))) {
+    errors.push(`缺少图标资源: docs/${asset}`)
+  }
+}
 if (!fs.existsSync(WORKFLOW_FILE)) {
   errors.push('缺少 GitHub Pages 自动部署工作流: .github/workflows/deploy.yml')
 }
 
-console.log('📝 [2/4] 检查每篇文档内容、一级标题与内部链接...')
+console.log('📝 [2/4] 检查每篇文档内容、标题与内部链接...')
 const validRoutes = new Set(
   EXPECTED_DOCS.map((relPath) => {
     if (relPath === 'index.md') return '/'
@@ -66,9 +71,15 @@ for (const relPath of EXPECTED_DOCS) {
     continue
   }
 
-  const body = content.replace(/^---[\s\S]*?---\s*/, '')
-  if (!/^#\s+.+/m.test(body)) {
-    errors.push(`缺少一级标题 (# ): docs/${relPath}`)
+  if (relPath === 'index.md') {
+    if (!/layout:\s*home/.test(content) || !/hero:/.test(content)) {
+      errors.push('首页 docs/index.md 缺少 home 布局或 hero 配置')
+    }
+  } else {
+    const body = content.replace(/^---[\s\S]*?---\s*/, '')
+    if (!/^#\s+.+/m.test(body)) {
+      errors.push(`缺少一级标题 (# ): docs/${relPath}`)
+    }
   }
 
   let match
@@ -91,18 +102,20 @@ try {
 }
 
 console.log('📦 [4/4] 校验构建产物 dist 目录...')
-const expectedHtmlFiles = [
+const expectedFiles = [
   'index.html',
+  'logo.png',
+  'favicon.png',
   'guide/what-is-agentwarp.html',
   'guide/quick-start.html',
   'dev/roadmap.html',
   'oneblock/overview.html'
 ]
 
-for (const relHtml of expectedHtmlFiles) {
-  const fullHtmlPath = path.join(DIST_DIR, relHtml)
-  if (!fs.existsSync(fullHtmlPath)) {
-    errors.push(`构建产物缺失: docs/.vitepress/dist/${relHtml}`)
+for (const relFile of expectedFiles) {
+  const fullDistPath = path.join(DIST_DIR, relFile)
+  if (!fs.existsSync(fullDistPath)) {
+    errors.push(`构建产物缺失: docs/.vitepress/dist/${relFile}`)
   }
 }
 
@@ -114,5 +127,5 @@ if (errors.length > 0) {
   process.exit(1)
 }
 
-console.log(`\n✅ 全部检查通过！${EXPECTED_DOCS.length} 篇文档齐全、链接有效、GitHub Pages 工作流就绪且 VitePress 打包成功。`)
+console.log(`\n✅ 全部检查通过！${EXPECTED_DOCS.length} 篇文档、品牌图标、链接与 GitHub Pages 工作流均已就绪。`)
 process.exit(0)

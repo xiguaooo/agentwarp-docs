@@ -1,59 +1,128 @@
 # AI Agent 核心与 Ghost Blocks
 
-> 这一章讲清楚两件事：**右侧慢工出细活的 Agent 侧边栏是怎么跑起来的**，以及**画布上毫秒级响应的幽灵积木（Ghost Blocks）是怎么做到的**。
+本文档说明 AgentWarp 如何通过轻量无头引擎 **TinadecCoreLite** 支撑右侧 AI 侧边栏，以及如何通过独立极速通道实现低延迟的 **Ghost Blocks（幽灵积木）** 实时补全。
 
-## TinadecCoreLite：精简到极致的 4 模块无头核心
+## 共享无头核心：TinadecCoreLite
 
-我们没有在 AgentWarp 里硬写一套新的 Agent 循环，而是基于 MIT 协议的 `TinadecCore` 裁剪出一个轻量、跨平台的共享无头核心——**TinadecCoreLite**。
+将 AI 调度能力抽离为与界面无关的无头核心，可以使 AgentWarp 与团队其他项目共享同一套审批、会话与治理机制。
 
-裁剪原则很简单：**只留核心大脑，砍掉平台包袱**（比如移除仅限 Windows 的 `ConPtyTerminalHost` 终端绑定和 `ProtectedData` 加密绑定），让它在 Windows、macOS、Linux 上都能跑得一样轻快。
+**TinadecCoreLite** 是对 MIT 协议 `TinadecCore` 的跨平台轻量化裁剪版本，保留了核心交互所需的 4 个模块，同时移除了仅限 Windows 的重型依赖（如 `ConPtyTerminalHost` 与 `ProtectedData` 绑定）：
 
-它只包含 **4 个职责清晰的模块**：
+| 模块 | 职责说明 | 裁剪与跨平台原则 |
+| --- | --- | --- |
+| `Abstractions` | 定义消息、工具调用、审批请求、快照与事件总线的标准接口 | 纯协议与类型定义，无任何操作系统或 UI 依赖 |
+| `Engine` | 管理多轮对话循环、上下文拼接、工具调度与流式输出解析 | 仅依赖抽象接口，不直接操作文件系统或 `scratch-blocks` |
+| `Governance` | 执行权限策略、风险操作分类与用户审批拦截 | 所有写入类操作默认进入待审批状态，禁止静默绕过 |
+| `Host` | 提供跨平台宿主适配层（事件分发、取消信号、凭据接口） | 已移除 `ConPtyTerminalHost` 与 `ProtectedData` 等平台绑定 |
 
-| 模块 | 大白话角色 | 负责什么 |
-| :--- | :--- | :--- |
-| **`Abstractions`** | 合同与接口定义 | 定义模型、工具、消息、审批状态的标准数据结构，谁也不依赖谁的具体实现 |
-| **`Engine`** | 调度大脑 | 负责多轮对话循环、上下文拼装、调用大模型、解析工具调用指令 |
-| **`Governance`** | 安全门卫 | 权限校验、高危操作拦截、限流与策略控制 |
-| **`Host`** | 宿主适配层 | 对接具体运行环境（在 AgentWarp 里就是对接 Tauri 后端和 `OneBlock` 网关） |
+## 事件与审批模型：`Bus(seq) + SSE + Deferred`
 
----
+有序事件流与可挂起审批机制可以确保 AI 在执行修改操作前始终等待用户确认，并且在界面重连时不会丢失状态。
 
-## `Bus(seq) + SSE + Deferred`：像餐厅叫号机一样有条不紊
+该模型结合了有序事件总线与侧边栏审批队列（`PendingPrompts`）的优点，整体流程如下：
 
-AI 在改项目时最怕两件事：一是前端界面不知道它干到哪一步了（黑盒卡死），二是它不打招呼就把你的核心角色删了。
+```text
+[TinadecCoreLite Engine]
+        |
+        | 1. 生成写操作意图（例如修改 Hero 角色脚本）
+        v
+[Governance] 创建 Deferred 挂起对象并分配递增序号 seq
+        |
+        | 2. 通过 Bus(seq) + SSE 推送至前端
+        v
+[AI 侧边栏: PendingPrompts]
+   展示修改摘要、目标文件与“允许 / 拒绝”按钮
+        |
+        +--- 用户点击“允许” ---> 回传 approve(seq) ---> Deferred 恢复执行
+        |                                                (触发快照与写入)
+        +--- 用户点击“拒绝” ---> 回传 reject(seq)  ---> 取消操作并告知模型
+```
 
-我们结合了 `opencode` 和 `cline` 的成熟交互模式，核心机制用大白话来说就是一个**带暂停功能的餐厅叫号系统**：
+### 事件载荷示例
 
-1. **`Bus(seq)`（严格递增的叫号单）**：Agent 发出的每一个动作（思考中、准备读角色、准备改积木、工具执行结果）都会盖上一个严格递增的序号 `seq`。哪怕网络微抖，前端也能按序号把事件排得整整齐齐，绝不乱序。
-2. **`SSE`（Server-Sent Events 实时广播）**：通过单向流把 `Bus(seq)` 上的事件实时推给右侧 AI 侧边栏，用户能实时看到 AI 正在看哪个角色、打算改哪几行 `Scratch-IR`。
-3. **`Deferred`（挂起审批票据）**：当 AI 想要执行**有写入或破坏性风险的操作**（比如修改 `code.scratchdsl`、删除造型、调用外部命令行）时，引擎不会直接硬改，而是触发一个 `Deferred` 挂起状态——相当于厨师把菜端到出餐口前，先递一张确认单给侧边栏的 `PendingPrompts`：
-   - 用户点 **Approve（批准）**：拿着这张票据继续往下跑；
-   - 用户点 **Reject（拒绝）**：打回给 AI，告诉它“用户不同意这样改，换个方案”。
+前端通过单调递增的 `seq` 字段对 SSE 事件流进行顺序消费与断线补齐：
 
----
+```json
+{
+  "seq": 42,
+  "type": "approval_required",
+  "promptId": "prompt_01",
+  "action": "apply_dsl_patch",
+  "target": "sprites/Hero/code.scratchdsl",
+  "summary": "为 Hero 角色的跳跃脚本增加重力下落逻辑",
+  "requiresCheckpoint": true
+}
+```
 
-## `CheckpointDiff`：改砸了一键后悔
+### 关键设计点
 
-就算用户点了批准，有时候运行起来才发现“哎呀，这个逻辑把碰撞搞坏了”。
+- **递增序号 `seq`**：每条事件与审批请求都带有一个单调递增序号。当侧边栏短暂关闭或重连时，前端只需上报最后收到的 `seq`，即可按序补齐遗漏事件与未决 `PendingPrompts`。
+- **实时流式传输（SSE）**：AI 的思考摘要、工具进度与文本回复通过 Server-Sent Events 逐步渲染，减少用户等待焦虑。
+- **挂起与恢复（`Deferred`）**：高风险操作在 `Governance` 层直接挂起等待结果，不会因前端渲染阻塞而误执行，也不会因超时自动同意。
 
-所以我们在 Agent 每次真正写入修改前，都会自动触发 **`CheckpointDiff`**：
-- 在动刀子之前，Rust 后端自动对受影响的文件拍一张**轻量级快照（Checkpoint）**；
-- 改动完成后，前端立刻结合 [Visual Block Diff](/dev/git-deconstruction#visual-block-diff-可视化积木对比) 展示红/黄/绿差异；
-- 只要你不满意，点一下 **Restore / 回滚**，一秒恢复到 AI 动手前的干净状态。
+## 预编辑快照与回滚：`CheckpointDiff`
 
----
+`CheckpointDiff` 在每次 AI 修改项目前自动保留可恢复现场，让用户能够安心试错并随时一键回滚。
 
-## Ghost Blocks（幽灵积木）极速补全通道
+1. **自动快照**：当用户批准某个写入操作后，Rust 后端先将受影响角色的 `code.scratchdsl` 与 `sprite.json` 复制到会话级快照区域，并记录唯一检查点标识。
+2. **结构化对比**：写入完成后，Diff 引擎立即计算新旧版本差异，在侧边栏列出受影响的角色与增删改数量，同时驱动 `scratch-blocks` 的 Visual Block Diff 高亮。
+3. **一键回滚**：如果运行效果不符合预期，用户点击侧边栏或底部变更条的“回滚”按钮，后端原子恢复该检查点下的所有文件，并通知前端重新加载受影响角色。
 
-用户在积木区拖积木时，想要的是 VS Code Copilot 那种“刚停下手半秒，半透明代码就浮出来，`Tab` 一按直接补全”的爽感。**如果每次停顿都去走一遍重型 Agent 侧边栏循环，黄花菜都凉了。**
+## Ghost Blocks 极速补全通道
 
-因此，Ghost Blocks 走一条**完全旁路（Bypass）的极速通道**：
+Ghost Blocks 绕过重型 Agent 对话循环，为用户提供像代码编辑器行内补全一样的低延迟积木预测体验。
 
-1. **直接对话模型网关**：不经过 `TinadecCoreLite` 的多轮规划，前端直接把当前光标附近的精简上下文发给轻量补全模型（或本地 Ollama / 未来的端侧 FIM 模型）。
-2. **`AbortController` 随时掐断旧请求**：用户拖积木、打字速度很快。只要新的操作发生，前端立刻用 `AbortController` 取消上一次还没返回的请求，保证**不浪费 Token、不出现“几秒前的幽灵突然闪现”**。
-3. **非侵入式注入 `.blocklyGhostGroup` 图层**：
-   - 记住一个关键前提：**`scratch-blocks` 是 2016–2018 年的 Blockly 垂直分支**，不是现代 Blockly v9/v10！
-   - 我们**绝不魔改 `scratch-blocks` 源码本身**，而是通过**非侵入式的装饰器 / Monkey-Patching**，在工作区 SVG 内挂载一个专门的 `.blocklyGhostGroup` 图层来绘制半透明的幽灵积木；
-   - 按 **`Tab`** 键：把幽灵积木正式实例化写入工作区；
-   - 按 **`Esc`** 键（或继续拖动其他积木）：瞬间清空 `.blocklyGhostGroup`。
+日常搭建积木时，用户需要的是几百毫秒内出现的轻量建议，而不是等待多轮规划与审批弹窗。因此，Ghost Blocks 走一条独立的直连通道：
+
+```text
+用户拖动/悬停积木
+        |
+        v
+防抖触发 (Debounced) ---> 创建新的 AbortController
+        |                 (自动取消上一个未完成的旧请求)
+        v
+极速直连多模型网关 (Cloud / 本地 Ollama / 未来端侧模型)
+        |
+        v
+轻量校验 (Opcode 白名单与槽位匹配)
+        |
+        v
+在 scratch-blocks 的 .blocklyGhostGroup SVG 图层渲染半透明积木
+        |
+        +--- 按 Tab  ---> 写入真实工作区并清空幽灵层
+        +--- 按 Esc  ---> 立即清除幽灵层
+        +--- 继续拖动 ---> 中止请求并清除幽灵层
+```
+
+### 在 `scratch-blocks` 上的非侵入式实现约束
+
+`scratch-blocks` 基于 2016–2018 年的 Blockly 垂直分支，其内部 API 与现代 Blockly v9/v10 差异巨大。实现幽灵积木层时必须遵守以下原则：
+
+- **非侵入式装饰器与补丁**：将 Ghost Blocks 逻辑封装在独立的扩展模块中，通过轻量装饰器或显式钩子挂载到工作区实例，避免直接大规模改写 `scratch-blocks` 核心源码。
+- **独立 SVG 图层 `.blocklyGhostGroup`**：所有预测积木均渲染在专属的 `.blocklyGhostGroup` 图层内，设置 `pointer-events: none` 与半透明样式，确保不会误触发真实积木的碰撞吸附或历史记录栈。
+- **严格的请求取消**：每次输入变化、切换角色或关闭补全时，必须调用前一次请求的 `AbortController.abort()`，防止迟到的旧响应覆盖当前界面状态。
+- **核实真实源码**：任何涉及工作区 SVG 节点、坐标换算或连接点（connection）的方法调用，必须在项目实际引用的 `scratch-blocks` 源码中逐一核实。
+
+## IDE 特化层边界
+
+将 AgentWarp 专属能力隔离在特化层中，可以保持共享核心 `TinadecCoreLite` 的纯净与可复用性。
+
+| 能力 | 归属层级 | 说明 |
+| --- | --- | --- |
+| `Bus(seq)`、SSE 流、`Deferred` 审批框架 | `TinadecCoreLite` 共享核心 | 与具体应用无关，可复用于其他项目 |
+| 多模型网关适配与基础重试策略 | `TinadecCoreLite` / 后端网关 | 统一对接免费入门 API、OpenAI 兼容接口与本地 Ollama |
+| `CheckpointDiff` 快照与 Visual Block Diff 推送 | AgentWarp IDE 特化层 | 强绑定 `.sb3` / Git 解构目录与积木画布 |
+| Ghost Blocks 极速补全与 `.blocklyGhostGroup` 渲染 | AgentWarp IDE 特化层 | 绕过主 Agent 循环，直接服务于 `scratch-blocks` 交互 |
+
+## Phase 3 验收检查清单
+
+- [ ] `TinadecCoreLite` 可在 macOS、Windows 与 Linux 上独立编译通过，不含仅限 Windows 的依赖绑定。
+- [ ] 在审批挂起期间关闭并重新打开侧边栏，可通过 `seq` 完整恢复 `PendingPrompts` 列表。
+- [ ] 执行任意 AI 写入操作后触发一键回滚，工作区积木与磁盘目录完整恢复至编辑前状态。
+- [ ] 快速连续拖动积木时，旧的补全请求被 `AbortController` 及时取消，`.blocklyGhostGroup` 不出现残留节点。
+
+## 下一步阅读
+
+- 了解 `Scratch-IR` 如何保证 AI 生成结果合法：[Scratch-IR 与 DSL 规范](/dev/scratch-ir-dsl)
+- 查看外部 AI 如何接入编辑器：[OneBlock 协议简介](/oneblock/overview)
+- 了解 IDE 插件与积木扩展的安全边界：[插件安全边界与编译器规划](/dev/plugin-and-compiler)
