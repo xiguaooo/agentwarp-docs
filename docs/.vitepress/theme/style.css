@@ -117,7 +117,7 @@ body::before {
 }
 
 .VPNavBarTitle .logo {
-  border-radius: 6px;
+  border-radius: 0;
 }
 
 /* Frosted glass Sidebar */
@@ -185,17 +185,15 @@ body::before {
 }
 
 .VPHero .image-src {
-  border-radius: 26px;
-  box-shadow:
-    0 22px 48px -18px rgba(0, 0, 0, 0.24),
-    0 2px 8px rgba(0, 0, 0, 0.08);
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.22));
   transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark .VPHero .image-src {
-  box-shadow:
-    0 24px 54px -16px rgba(0, 0, 0, 0.68),
-    0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  filter: drop-shadow(0 20px 32px rgba(0, 0, 0, 0.58));
 }
 
 .VPHero .image-src:hover {
