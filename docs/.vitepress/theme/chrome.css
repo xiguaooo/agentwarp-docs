@@ -1,0 +1,319 @@
+/* ============================================================
+   顶栏、搜索框、阅读进度条、侧边栏与移动端本地导航
+   ============================================================ */
+
+/* ---------- 顶栏 ---------- */
+
+.VPNav {
+  --vp-nav-height: 68px;
+  --vp-nav-logo-height: 32px;
+}
+
+.VPNavBar {
+  position: relative;
+  z-index: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent !important;
+  transition: background 0.3s var(--ease), border-color 0.3s var(--ease), box-shadow 0.3s var(--ease);
+}
+
+.VPNavBar > .wrapper {
+  position: relative;
+  z-index: 1;
+}
+
+/* 通过 ::before 承载顶栏底板，避免直接给 .VPNavBar 加 backdrop-filter 裁切下拉菜单 */
+.VPNavBar::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--aw-bg) 94%, transparent);
+  border-bottom: 1px solid var(--aw-line);
+  transition: box-shadow 0.3s var(--ease), background 0.3s var(--ease);
+}
+
+/* 顶栏下沿 1px 品牌细光 */
+.VPNavBar::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--aw-brand) 40%, transparent) 24%,
+    color-mix(in srgb, var(--aw-accent) 45%, transparent) 50%,
+    color-mix(in srgb, var(--aw-brand) 40%, transparent) 76%,
+    transparent
+  );
+  opacity: 0.55;
+}
+
+.VPNavBar.has-sidebar .curtain {
+  display: none;
+}
+
+.VPNavBar .container {
+  max-width: 1460px;
+}
+
+.VPNavBarTitle .title {
+  border-bottom: none;
+  font-family: var(--aw-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--aw-ink);
+  transition: color 0.25s var(--ease);
+}
+
+.VPNavBarTitle:hover .title {
+  color: var(--aw-brand);
+}
+
+.VPNavBarTitle .logo {
+  width: 32px;
+  height: 32px;
+  margin-right: 10px;
+  transition: width 0.28s var(--ease), height 0.28s var(--ease), transform 0.35s var(--ease), filter 0.35s var(--ease);
+  filter: drop-shadow(0 2px 5px rgb(16 24 40 / 0.14));
+}
+
+.VPNavBarTitle:hover .logo {
+  transform: scale(1.06);
+  filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--aw-brand) 28%, transparent));
+}
+
+.dark .VPNavBarTitle .logo {
+  filter: drop-shadow(0 2px 8px rgb(0 0 0 / 0.55));
+}
+
+/* 滚动后顶栏收紧，给正文留出空间 */
+body.is-scrolled .VPNavBarTitle .logo {
+  width: 28px;
+  height: 28px;
+}
+
+body.is-scrolled .VPNavBar::before {
+  background: color-mix(in srgb, var(--aw-bg) 97%, transparent);
+  box-shadow: 0 10px 28px -20px rgb(16 24 40 / 0.28);
+}
+
+.dark body.is-scrolled .VPNavBar::before {
+  box-shadow: 0 12px 32px -18px rgb(0 0 0 / 0.85);
+}
+
+/* 导航链接：下划线从中间向两侧展开 */
+.VPNavBar .VPNavBarMenuLink {
+  position: relative;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--aw-ink-2);
+  transition: color 0.24s var(--ease);
+}
+
+.VPNavBar .VPNavBarMenuLink::after {
+  content: "";
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  width: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--aw-brand), var(--aw-accent));
+  transform: translateX(-50%);
+  transition: width 0.28s var(--ease), opacity 0.28s var(--ease);
+  opacity: 0;
+}
+
+.VPNavBar .VPNavBarMenuLink:hover,
+.VPNavBar .VPNavBarMenuLink.active {
+  color: var(--aw-brand);
+}
+
+.dark .VPNavBar .VPNavBarMenuLink {
+  color: #b4bac8;
+}
+
+.dark .VPNavBar .VPNavBarMenuLink:hover,
+.dark .VPNavBar .VPNavBarMenuLink.active {
+  color: #9c8fff;
+}
+
+.VPNavBar .VPNavBarMenuLink:hover::after,
+.VPNavBar .VPNavBarMenuLink.active::after {
+  width: 60%;
+  opacity: 1;
+}
+
+.VPSwitchAppearance .check {
+  background: var(--aw-card);
+  border: 1px solid var(--aw-line-2);
+}
+
+/* ---------- 搜索框 ---------- */
+
+.DocSearch-Button {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--aw-line-2) !important;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--aw-card) 82%, transparent) !important;
+  box-shadow: var(--sh-1), var(--sh-inset);
+  transition: border-color 0.25s var(--ease), box-shadow 0.25s var(--ease), transform 0.25s var(--ease);
+}
+
+.DocSearch-Button:hover {
+  border-color: var(--aw-brand) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--aw-brand) 14%, transparent), var(--sh-2);
+  transform: translateY(-1px);
+}
+
+.DocSearch-Button .DocSearch-Search-Icon,
+.DocSearch-Button-Placeholder {
+  color: var(--aw-ink-3);
+  font-size: 13px;
+}
+
+.DocSearch-Button-Key {
+  min-width: 20px;
+  height: 20px;
+  border: 1px solid var(--aw-line-2) !important;
+  border-radius: 5px !important;
+  background: var(--aw-bg-2) !important;
+  color: var(--aw-ink-3) !important;
+  box-shadow: none !important;
+  font-family: var(--aw-mono);
+  font-size: 10px;
+  line-height: 18px;
+}
+
+/* ---------- 阅读进度条 ---------- */
+
+.read-progress {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  pointer-events: none;
+  background: transparent;
+}
+
+.read-progress i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--aw-brand), var(--aw-accent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--aw-brand) 55%, transparent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  will-change: transform;
+}
+
+/* ---------- 侧边栏 ---------- */
+
+.VPSidebar {
+  position: relative;
+  z-index: 0;
+  background: transparent !important;
+  padding-bottom: 40px;
+}
+
+.VPSidebar .nav,
+.VPSidebar .curtain {
+  position: relative;
+  z-index: 1;
+}
+
+.VPSidebar::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: color-mix(in srgb, var(--aw-bg) 96%, transparent);
+  border-right: 1px solid var(--aw-line);
+  pointer-events: none;
+}
+
+.VPSidebar .nav {
+  padding-top: 10px;
+}
+
+.VPSidebarItem.level-0 > .item > .text {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--aw-ink-3);
+}
+
+.VPSidebarItem .text {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--aw-ink-2);
+  transition: color 0.22s var(--ease);
+}
+
+.VPSidebarItem .item:hover .text {
+  color: var(--aw-ink);
+}
+
+.VPSidebarItem.is-link > .item {
+  position: relative;
+  margin: 2px 0;
+  padding: 4px 10px 4px 14px;
+  border-radius: 0 8px 8px 0;
+  transition: background 0.22s var(--ease);
+}
+
+.VPSidebarItem.is-link > .item::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 2px;
+  height: 0;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--aw-brand), var(--aw-accent));
+  transform: translateY(-50%);
+  transition: height 0.25s var(--ease);
+}
+
+.VPSidebarItem.is-link > .item:hover {
+  background: color-mix(in srgb, var(--aw-bg-2) 85%, transparent);
+}
+
+.VPSidebarItem.is-link > .item:hover::before {
+  height: 62%;
+}
+
+.VPSidebarItem.is-link > .item.is-active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--aw-brand) 12%, transparent), transparent 90%);
+}
+
+.VPSidebarItem.is-link > .item.is-active::before {
+  height: 100%;
+}
+
+.VPSidebarItem.is-link > .item.is-active .text {
+  color: var(--aw-brand);
+  font-weight: 600;
+}
+
+/* ---------- 移动端本地导航 ---------- */
+
+.VPLocalNav {
+  border-bottom: 1px solid var(--aw-line);
+  background: color-mix(in srgb, var(--aw-bg) 94%, transparent);
+}
+
+.VPLocalNav .menu,
+.VPLocalNav .VPLocalNavOutlineDropdown button {
+  color: var(--aw-ink-2);
+}

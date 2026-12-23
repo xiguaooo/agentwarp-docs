@@ -1,0 +1,64 @@
+/* ============================================================
+   响应式与减动效（必须作为最后一个 CSS 导入）
+   ============================================================ */
+
+@media (min-width: 1600px) {
+  .VPDoc .content-container {
+    max-width: 840px !important;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --vp-nav-height: 60px;
+  }
+
+  .VPNavBarTitle .logo {
+    width: 28px;
+    height: 28px;
+    margin-right: 8px;
+  }
+
+  .VPNavBarTitle .title {
+    font-size: 15.5px;
+  }
+
+  .vp-doc h1 {
+    font-size: 26px;
+  }
+
+  .vp-doc h2 {
+    margin-top: 42px;
+    padding-top: 20px;
+    font-size: 20px;
+  }
+
+  .vp-doc h2::before {
+    top: 24px;
+    left: -10px;
+    height: 16px;
+  }
+
+  .vp-doc table {
+    display: block;
+    overflow-x: auto;
+    font-size: 13.5px;
+  }
+
+  .VPDocFooter .prev-next {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,104 @@
+/* ============================================================
+   首页 Hero、特性卡片与阅读指引
+   ============================================================ */
+
+.VPHomeHero .name {
+  font-family: var(--aw-display);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--aw-ink);
+  -webkit-text-fill-color: currentColor;
+  background: none;
+}
+
+.VPHomeHero .text {
+  font-family: var(--aw-display);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--aw-ink);
+}
+
+.VPHomeHero .tagline {
+  color: var(--aw-ink-2);
+  font-size: 18px;
+  line-height: 1.65;
+}
+
+.VPHomeHero .image-bg {
+  background: radial-gradient(circle, color-mix(in srgb, var(--aw-brand) 22%, transparent), transparent 68%);
+  filter: blur(44px);
+}
+
+.VPHomeHero .VPImage {
+  filter: drop-shadow(0 16px 32px rgb(16 24 40 / 0.16));
+  transition: transform 0.45s var(--ease);
+}
+
+.dark .VPHomeHero .VPImage {
+  filter: drop-shadow(0 20px 38px rgb(0 0 0 / 0.65));
+}
+
+.VPHomeHero .VPImage:hover {
+  transform: translateY(-4px) scale(1.02);
+}
+
+/* 按钮 */
+.VPHomeHero .VPButton {
+  border-radius: 999px;
+  font-weight: 600;
+  transition: transform 0.24s var(--ease), box-shadow 0.24s var(--ease), background-color 0.24s var(--ease), border-color 0.24s var(--ease);
+}
+
+.VPHomeHero .VPButton.brand {
+  border-color: var(--aw-brand);
+  background: var(--aw-brand);
+  color: #ffffff;
+  box-shadow: var(--sh-1), 0 8px 20px -10px color-mix(in srgb, var(--aw-brand) 65%, transparent);
+}
+
+.VPHomeHero .VPButton.brand:hover {
+  background: var(--aw-brand-2);
+  border-color: var(--aw-brand-2);
+  transform: translateY(-1px);
+  box-shadow: var(--sh-2), 0 12px 24px -10px color-mix(in srgb, var(--aw-brand) 70%, transparent);
+}
+
+.VPHomeHero .VPButton.alt {
+  border-color: var(--aw-line-2);
+  background: color-mix(in srgb, var(--aw-card) 86%, transparent);
+  color: var(--aw-ink);
+  box-shadow: var(--sh-1), var(--sh-inset);
+}
+
+.VPHomeHero .VPButton.alt:hover {
+  border-color: var(--aw-brand);
+  color: var(--aw-brand);
+  transform: translateY(-1px);
+  box-shadow: var(--sh-2);
+}
+
+/* 特性卡片 */
+.VPHomeFeatures .VPFeature {
+  border: 1px solid var(--aw-line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--aw-card) 92%, transparent);
+  box-shadow: var(--sh-1), var(--sh-inset);
+  transition: transform 0.28s var(--ease), border-color 0.28s var(--ease), box-shadow 0.28s var(--ease);
+}
+
+.VPHomeFeatures .VPFeature:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--aw-brand) 38%, var(--aw-line-2));
+  box-shadow: var(--sh-2);
+}
+
+.VPHomeFeatures .VPFeature .title {
+  color: var(--aw-ink);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.VPHomeFeatures .VPFeature .details {
+  color: var(--aw-ink-2);
+  line-height: 1.72;
+}

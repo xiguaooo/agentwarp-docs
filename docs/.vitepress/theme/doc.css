@@ -1,0 +1,331 @@
+/* ============================================================
+   正文排版、表格、代码块、大纲与上下页卡片
+   ============================================================ */
+
+.VPDoc .content-container {
+  max-width: 780px !important;
+}
+
+.vp-doc {
+  color: var(--aw-ink-2);
+  font-size: 15.5px;
+  line-height: 1.85;
+}
+
+.vp-doc > :first-child {
+  margin-top: 0;
+}
+
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.vp-doc h4 {
+  color: var(--aw-ink);
+  font-family: var(--aw-display);
+  letter-spacing: -0.02em;
+}
+
+.vp-doc h1 {
+  margin-bottom: 22px;
+  font-size: clamp(28px, 3.2vw, 36px);
+  font-weight: 700;
+  line-height: 1.28;
+}
+
+.vp-doc h2 {
+  position: relative;
+  margin-top: 56px;
+  margin-bottom: 18px;
+  padding-top: 26px;
+  border-top: 1px solid var(--aw-line);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.38;
+}
+
+/* h2 左侧品牌短竖条 */
+.vp-doc h2::before {
+  content: "";
+  position: absolute;
+  top: 31px;
+  left: -14px;
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--aw-brand), var(--aw-accent));
+}
+
+.vp-doc h3 {
+  margin-top: 32px;
+  margin-bottom: 10px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.vp-doc h4 {
+  margin-top: 24px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.vp-doc p {
+  margin: 15px 0;
+}
+
+.vp-doc strong {
+  color: var(--aw-ink);
+  font-weight: 600;
+}
+
+.vp-doc a {
+  color: var(--aw-brand);
+  text-decoration: none;
+  background-image: linear-gradient(var(--aw-brand), var(--aw-brand));
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0 1px;
+  transition: background-size 0.28s var(--ease), color 0.22s var(--ease);
+}
+
+.vp-doc a:hover {
+  background-size: 100% 1px;
+}
+
+.vp-doc ul,
+.vp-doc ol {
+  padding-left: 1.35em;
+}
+
+.vp-doc li {
+  margin: 7px 0;
+}
+
+.vp-doc li::marker {
+  color: var(--aw-brand);
+}
+
+/* 引用块 */
+.vp-doc blockquote {
+  position: relative;
+  margin: 22px 0;
+  padding: 16px 20px 16px 22px;
+  border: 1px solid var(--aw-line);
+  border-left: 3px solid var(--aw-brand);
+  border-radius: 0 10px 10px 0;
+  background: color-mix(in srgb, var(--aw-card) 84%, transparent);
+  box-shadow: var(--sh-1), var(--sh-inset);
+}
+
+.vp-doc blockquote p {
+  margin: 6px 0;
+  color: var(--aw-ink-2);
+}
+
+/* 表格：圆角卡片式规格表 */
+.vp-doc table {
+  display: table;
+  width: 100%;
+  margin: 24px 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--aw-line);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 14px;
+  box-shadow: var(--sh-1);
+}
+
+.vp-doc th {
+  padding: 11px 14px;
+  border: none;
+  border-bottom: 1px solid var(--aw-line-2);
+  background: var(--aw-bg-2);
+  color: var(--aw-ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.vp-doc td {
+  padding: 10px 14px;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--aw-line) 75%, transparent);
+  vertical-align: top;
+}
+
+.vp-doc tr:last-child td {
+  border-bottom: none;
+}
+
+.vp-doc tr:nth-child(2n) {
+  background: color-mix(in srgb, var(--aw-bg-2) 45%, transparent);
+}
+
+.vp-doc tbody tr {
+  transition: background 0.18s var(--ease);
+}
+
+.vp-doc tbody tr:hover {
+  background: color-mix(in srgb, var(--aw-brand) 6%, transparent);
+}
+
+/* 代码块与行内代码 */
+.vp-doc div[class*="language-"] {
+  border: 1px solid var(--aw-line-2);
+  border-radius: 12px;
+  box-shadow: var(--sh-2);
+}
+
+.vp-doc :not(pre) > code {
+  padding: 2px 6px;
+  border: 1px solid var(--aw-line);
+  border-radius: 6px;
+  background: var(--aw-bg-2);
+  color: var(--aw-brand-deep);
+  font-size: 0.87em;
+}
+
+.dark .vp-doc :not(pre) > code {
+  color: var(--aw-brand-2);
+}
+
+/* 自定义提示容器 */
+.vp-doc .custom-block {
+  border: 1px solid var(--aw-line-2);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--aw-card) 86%, transparent);
+  box-shadow: var(--sh-1), var(--sh-inset);
+  font-size: 14.5px;
+}
+
+.vp-doc .custom-block.info {
+  border-color: color-mix(in srgb, var(--aw-brand) 32%, var(--aw-line-2));
+}
+
+.vp-doc .custom-block.tip {
+  border-color: color-mix(in srgb, var(--aw-green) 42%, var(--aw-line-2));
+}
+
+.vp-doc .custom-block.warning {
+  border-color: color-mix(in srgb, var(--aw-amber) 45%, var(--aw-line-2));
+}
+
+.vp-doc .custom-block.danger {
+  border-color: color-mix(in srgb, var(--aw-red) 45%, var(--aw-line-2));
+}
+
+/* ---------- 右侧大纲 ---------- */
+
+.VPDocAsideOutline .outline-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--aw-ink-3);
+}
+
+.VPDocAsideOutline .outline-marker {
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--aw-brand), var(--aw-accent));
+}
+
+.VPDocAsideOutline .outline-link {
+  padding: 3px 0;
+  font-size: 13px;
+  color: var(--aw-ink-3);
+  transition: color 0.22s var(--ease), transform 0.22s var(--ease);
+}
+
+.VPDocAsideOutline .outline-link:hover {
+  color: var(--aw-ink);
+  transform: translateX(2px);
+}
+
+.VPDocAsideOutline .outline-link.active {
+  color: var(--aw-brand);
+  font-weight: 600;
+}
+
+.VPDocAside .spacer {
+  border-left: 1px solid var(--aw-line);
+}
+
+/* ---------- 上一页 / 下一页 ---------- */
+
+.VPDocFooter {
+  margin-top: 64px;
+  border-top: 1px solid var(--aw-line);
+  padding-top: 22px;
+}
+
+.VPDocFooter .prev-next {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.VPDocFooter .pager-link {
+  position: relative;
+  padding: 16px 18px;
+  border: 1px solid var(--aw-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--aw-card) 88%, transparent);
+  box-shadow: var(--sh-1), var(--sh-inset);
+  transition: transform 0.28s var(--ease), border-color 0.28s var(--ease), box-shadow 0.28s var(--ease);
+  overflow: hidden;
+}
+
+.VPDocFooter .pager-link::after {
+  content: "";
+  position: absolute;
+  inset: auto -28% -68% auto;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--aw-brand) 16%, transparent), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.35s var(--ease);
+}
+
+.VPDocFooter .pager-link:hover {
+  border-color: var(--aw-line-2);
+  transform: translateY(-2px);
+  box-shadow: var(--sh-2);
+}
+
+.VPDocFooter .pager-link:hover::after {
+  opacity: 1;
+}
+
+.VPDocFooter .pager-link .desc {
+  font-family: var(--aw-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--aw-ink-3);
+}
+
+.VPDocFooter .pager-link .title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--aw-ink);
+}
+
+/* ---------- 页脚 ---------- */
+
+.VPFooter {
+  border-top: 1px solid var(--aw-line);
+  background: color-mix(in srgb, var(--aw-bg-2) 55%, transparent);
+}
+
+.VPFooter .message {
+  font-size: 13px;
+  color: var(--aw-ink-2);
+}
+
+.VPFooter .copyright {
+  font-family: var(--aw-mono);
+  font-size: 11.5px;
+  color: var(--aw-ink-3);
+}
