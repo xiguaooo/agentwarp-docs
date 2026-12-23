@@ -1,132 +1,132 @@
-# 开发路线图
+# 开发路线图与逐步 Rust 替换策略
 
-本文档说明 AgentWarp 的重构背景、分阶段交付计划、并行协议轨道以及关键技术边界，帮助团队在统一的顺序与验收标准下推进开发。
+本文档定义 AgentWarp 从规范冻结到全量原生化演进的工程路线图。所有阶段遵循**硬性规范先行重置（Spec-First Reset）**与**逐步 Rust 替换策略（Stage 0 → Stage 5）**：任何阶段交付时必须可在目标平台原生编译、离线启动并通过真实端到端冒烟验证，严禁使用 Mock 数据替代真实积木/舞台/文件链路，严禁在构建脚本中使用 `replaceAll` 等字符串补丁 hack 篡改上游源码。
 
-## 重启背景与物理隔离策略
+## 1. 重置原则与物理隔离
 
-物理隔离可以在新架构起步阶段阻断历史原型代码的耦合与回归风险，确保每个模块保持清晰且可维护的边界。
+旧原型因早期混合了运行时字符串注入、非受控 UI 补丁及伪数据占位，已不具备持续演进基础。重启工程执行以下硬性隔离：
 
-早期原型直接在 TurboWarp 原始仓库中叠加界面修改、文件读写与 AI 调用逻辑，导致界面调整容易引发积木渲染异常，上游缺陷修复难以合并，新成员也难以区分原始代码与自定义逻辑。
+- **物理隔离**：历史原型代码仅保留为只读归档参考，禁止以复制粘贴或 submodule 形式进入新主仓库。
+- **规范冻结**：任何前端改造、IPC 契约或 IR 字段变更，必须先在对应设计规范（如 [系统架构与 Tauri IPC 契约](/dev/architecture)、[Scratch-IR 与 DSL 正式规范](/dev/scratch-ir-dsl)）落地并通过评审。
+- **单一上游基线**：前端直接基于上游 `turbowarp-gui` 分支 `feat/agentwarp-ui` 进行源码级改造，所有变更纳入标准 Git 提交历史与代码审查。
+- **零假数据门禁（Zero-Mock Gate）**：每个 Stage 的验收必须基于真实 `.sb3` 文件、真实 `scratch-vm` 执行周期、真实文件系统与真实 Git 仓库操作。
+- **文档与代码同步**：每次变更遵循 [工程仓库规范、本地构建与协作测试](/dev/contributing) 的 Docs-First PR 流程。
 
-基于上述问题，新工程采用彻底的从零启动方案，并执行以下隔离原则：
+## 2. 逐步 Rust 替换总览
 
-1. 归档封存旧原型仓库，禁止直接复制历史修改代码到新工程。
-2. 固定前后端职责边界，由 Tauri（Rust）后端承担文件读写、Git 目录管理、协议转换与 Diff 计算，由 TurboWarp（TypeScript/JavaScript）前端负责舞台渲染与积木编辑。
-3. 执行文档先行原则，在变更架构、数据格式或接口前先更新对应文档（参见 [团队协作与开发规范](/dev/contributing)）。
+| 阶段 | 核心目标 | 关键替换/新增组件 | 前端引擎 | 持久化/版本层 | AI 与运行层 |
+| --- | --- | --- | --- | --- | --- |
+| Stage 0 | 原生桌面骨架与真实离线闭环 | 改造版 `turbowarp-gui` + 薄 Tauri 2 宿主 | `scratch-blocks` (SVG) | 本地 `.sb3` 读写 | 无（纯编辑） |
+| Stage 1 | 无损解构与 IR 引擎 | Rust `sb3-core`、`oneblock-ir` crates | `scratch-blocks` (SVG) | 解构目录 + `project.meta.json` | 无 |
+| Stage 2 | 可视化 Git 与国内友好同步 | Rust `git2`/CLI 引擎 + Diff 引擎 | `Visual Block Diff` | Commit Graph / 3-way Merge | 无 |
+| Stage 3 | Headless Agent 与防幻觉闭环 | `Liunium v0.1.0` + `LiuniumAgent v0.1.0` | Ghost Blocks + Block-LSP | `CheckpointDiff` (SHA-256) | 2-Tick Dry-Run + Stage Use |
+| Stage 4 | 双轨运行、原生编译与端侧模型 | `oneblock-cc` + 0.5B 端侧模型 | 保持兼容 + 导出面板 | 与 Stage 2/3 共用 | TurboWarp JS / Rust Native |
+| Stage 5 | 高性能画布替换 | Rust/WASM/`wgpu` 积木画布 | `wgpu` 渲染（10,000+ 积木） | 完全兼容 IR/Git | 全链路原生加速 |
 
-## 总体推进结构
+## 3. 分阶段交付与退出标准（Exit Criteria）
 
-分阶段主线与并行协议轨道可以控制同时进行的工程范围，使每个里程碑都能独立运行并完成验收。
+### Stage 0：原生 VS Code 骨架与薄 Tauri 2 宿主
 
-```text
-并行轨道:  [ OneBlock 开放协议规范制定与评审 ] --------------------------------------------->
+**工程范围**
 
-主线阶段:  [ Phase 1 ] --------> [ Phase 2 ] --------> [ Phase 3 ] --------> [ Phase 4 ]
-           VS Code 界面复刻      GitHub 与目录解构     AI 侧边栏与幽灵补全    多语言编译与端侧模型
-           (禁止接入 AI 逻辑)    (无损转换与可视化对比) (快照回滚与审批流)     (延后实施)
-```
+- 直接修改上游 `turbowarp-gui` 源码实现单一原生 VS Code 布局骨架（`dockview` + `allotment` + `@vscode/codicons`），详情见 [UI 骨架、Token 皮肤与原版源码改造点](/dev/ui-and-theming)。
+- 实现 Token 皮肤系统，提供 `Dark Modern`（默认）、`Light Modern`、`TurboWarp Classic` 三套预设及 Focus Mode。
+- 构建最小化 Tauri 2 Rust 宿主，提供原生窗口管理、文件对话框、离线 `.sb3` 读取与保存以及 `asset://` 协议静态资源映射。
+- 构建管线不得包含任何针对 `node_modules` 或 `turbowarp-gui` 源码的 `replaceAll` 正则注入脚本。
 
-| 轨道 / 阶段 | 核心目标 | 交付物范围 | 启动前置条件 |
-| --- | --- | --- | --- |
-| Phase 1 | 完成忠实于 VS Code 的桌面端工作台 | Tauri 壳工程、8 区域布局、`.sb3` 基础读写与运行 | 新仓库与文档站就绪 |
-| Phase 2 | 建立可版本管理的 Git 目录工作流 | `Scratch-IR` 双向转换、确定性保存、Visual Block Diff、国内 Git 推送 | Phase 1 验收通过 |
-| Phase 3 | 接入可控的 AI 协作与实时补全能力 | `TinadecCoreLite` 核心、AI 侧边栏、`CheckpointDiff`、Ghost Blocks | Phase 2 验收通过 |
-| 并行轨道 | 解耦 IDE 运行时与外部 AI Agent | `/oneblock/v1` WebSocket / HTTP 规范文档（见 [OneBlock 协议简介](/oneblock/overview)） | 与 Phase 1 同步启动 |
-| Phase 4（延后） | 扩展编译目标与本地端侧推理 | 原生 `.exe` 单向导出后端、0.5B 级端侧小模型接入 | 核心 IDE 与协议稳定 |
+**退出标准检查清单**
 
-## Phase 1：忠实复刻 VS Code 界面
+- [ ] Windows、macOS（Apple Silicon / Intel）与 Linux 至少双平台可原生构建出离线安装包。
+- [ ] 断网环境下可新建项目、拖放真实 Scratch 积木、点击绿旗运行舞台并产生声音/画面反馈。
+- [ ] 可真实导入外部 `.sb3` 文件并完整导出，二次在 TurboWarp 官方桌面端打开无报错、无造型/声音丢失。
+- [ ] 三套 Token 皮肤切换即时生效，布局宽高与面板停靠状态在重启后按 JSON Schema 完整恢复。
+- [ ] 全局检索构建脚本与 CI 配置，零 `replaceAll` 构建 hack、零运行时 Mock 桩。
 
-第一阶段专注于构建稳定、直观的桌面端开发界面，为后续版本管理与 AI 功能提供可靠基础。
+### Stage 1：Rust `sb3-core` 与 `oneblock-ir` 无损往返
 
-### 主要工作内容
+**工程范围**
 
-- 搭建 Tauri 与 TurboWarp 的最小可运行工程结构，确立 IPC 调用入口。
-- 使用 `dockview` 或 `allotment` 复刻活动栏、主侧边栏、多标签编辑器、辅助侧边栏、底部面板、状态栏、标题栏与命令面板。
-- 统一采用 `@vscode/codicons` 图标集与 `--vscode-*` 语义化颜色变量。
-- 提供可停靠的舞台面板与欢迎仪表盘（最近打开的 Git / `.sb3` 项目与模板入口）。
-- 完整保留 `.sb3` 打开、编辑、运行、保存的基础工作流。
+- 新增 Rust workspace crates：`sb3-core`（负责 `.sb3` ZIP 解包、MD5 资源去重、孤儿资源 GC、确定性 JSON 序列化）与 `oneblock-ir`（负责 `project.json` ↔ `Scratch-IR AST` ↔ `code.scratchdsl` 双向转换）。
+- 通过 Tauri IPC 向前端暴露打开、保存、解构与重新打包命令，契约见 [系统架构与 Tauri IPC 契约](/dev/architecture)。
+- 实现 [解构目录、Git 引擎与 Visual Block Diff](/dev/git-deconstruction) 定义的目录结构与 5 条确定性序列化规则。
 
-### 阶段纪律
+**退出标准检查清单**
 
-- 本阶段不接入任何 AI 对话面板、大模型 API 调用或补全逻辑。
-- 在界面布局与基础编辑功能未稳定前，不提前引入 Git 目录拆分或协议实验代码。
+- [ ] 至少 50 个真实社区 `.sb3` 样本（含自定义积木、嵌套 C-Block、扩展积木、变量/列表、舞台造型与音效）通过 `sb3 -> 解构目录 -> sb3` 往返测试。
+- [ ] 重复保存同一未修改工程时，`project.meta.json`、`sprite.json` 与 `code.scratchdsl` 字节级哈希完全一致（零无意义 diff）。
+- [ ] 未知扩展 opcode 与未建模字段经 `@raw(...)` 透传后无损保留。
+- [ ] 非法 DSL 输入可准确返回 `E_SYNTAX`、`E_UNKNOWN_OPCODE`、`E_MISSING_EXT`、`E_INVALID_INPUT`、`E_DANGLING_PTR` 错误码与行列号。
 
-### 退出验收标准
+### Stage 2：可视化 Git 引擎与国内友好同步
 
-- [ ] 8 个 VS Code 核心区域与可停靠舞台面板在常见桌面分辨率下布局完整，支持拖拽缩放与折叠。
-- [ ] 浅色与深色主题切换后，所有边框、背景、文字与图标均通过 `--vscode-*` 变量同步更新，无硬编码色值遗留。
-- [ ] 使用包含矢量造型、音频、克隆体与扩展的标准 `.sb3` 样本进行打开、编辑、运行与保存，行为与原版 TurboWarp 一致。
-- [ ] 详细规范参见 [VS Code 界面复刻规范](/dev/ui-replication)。
+**工程范围**
 
-## Phase 2：GitHub 集成与目录解构工作流
+- 在 Rust 宿主集成 `git2`（或受控系统 Git CLI），实现提交、分支切换、日志查询、暂存/回滚与 3-way 合并。
+- 实现 `Commit Graph` 数据契约与前端可视化图形视图。
+- 实现 `Visual Block Diff`：语义级增/删/改着色（绿/红/黄）与纯 `@pos(x, y)` 位置变更弱提示。
+- 支持 Gitee / AtomGit 直连、用户自定义 HTTP/SOCKS5 代理及操作系统钥匙串（Keychain / Credential Manager / Secret Service）凭据托管。
 
-第二阶段将单一压缩包格式的 `.sb3` 项目拆分为可读、可对比的目录结构，使 Scratch 项目能够正常使用 Git 进行协作。
+**退出标准检查清单**
 
-### 主要工作内容
+- [ ] 连续修改两个角色的脚本并提交后，`Commit Graph` 正确反映父子拓扑与分支指针。
+- [ ] 仅拖动积木位置不改逻辑时，`Visual Block Diff` 仅显示 `@pos` 弱提示，不触发逻辑冲突误报。
+- [ ] 在两个分支对同一角色并发修改后执行合并，可正确检测冲突并在三路视图中完成人工裁决并重新打包为可运行 `.sb3`。
+- [ ] 国内网络直连 Gitee / AtomGit 推拉成功，Token 仅存入 OS Keychain，不以明文落盘至仓库或配置文件。
 
-- 实现 `.sb3` 与解构目录（`project.meta.json`、`sprites/<Name>/code.scratchdsl`、`sprites/<Name>/sprite.json`、`assets/`）之间的无损双向转换。
-- 实现确定性序列化规则，消除因键序变化、浮点误差或缩进波动造成的无效 Diff。
-- 建立积木白名单校验机制，拦截非法或拼写错误的积木 opcode。
-- 上线 Visual Block Diff，以绿色（新增）、红色（删除）、黄色（修改）三种状态在积木工作区直观呈现变更。
-- 接入 GitHub、Gitee 与 AtomGit 的拉取、提交和推送流程，适配国内网络环境。
+### Stage 3：Liunium Agent 内核、Ghost Blocks 与防幻觉闭环
 
-### 退出验收标准
+**工程范围**
 
-- [ ] 任一测试项目经过 `.sb3 -> 目录 -> .sb3` 往返转换后，积木逻辑、坐标位置、注释、造型资源与运行结果保持一致。
-- [ ] 连续保存未修改的项目时，`git diff` 输出为空。
-- [ ] 仅修改单个积木参数时，Diff 仅标记目标角色目录下的对应行，并在 Visual Block Diff 中以黄色准确高亮。
-- [ ] 通过 Gitee 或 AtomGit 完成克隆、本地提交与推送全流程，不依赖公共写令牌镜像或不稳定中继服务。
-- [ ] 详细规范参见 [Scratch-IR 与 DSL 规范](/dev/scratch-ir-dsl) 与 [Git 目录解构与可视化对比](/dev/git-deconstruction)。
+- 集成 `.NET 11` 无头内核 `Liunium v0.1.0` 与 `LiuniumAgent v0.1.0` sidecar，详情见 [Agent 内核（Liunium）、Ghost Blocks 与防幻觉](/dev/agent-and-ghost-blocks)。
+- 启用 Layer 2 `ToolHost`（POSIX `PathGuard` 与 `McpBridge`）、`/api/v1` REST 与 SSE 事件流（支持 `after_seq` 断线重放）、`CheckpointDiff`（SHA-256 校验回滚）。
+- 前端实现 Ghost Blocks 快速路径（`.blocklyGhostGroup`、`250ms`/`450ms` 自适应防抖、`AbortController`、L1 LRU + L2 Trie 缓存、几何吸附与 C-Block 包围盒拉伸）。
+- 启用 Block-LSP 符号采集与 Headless VM 2-Tick Dry-Run 防幻觉门禁。
+- 打通自愈扩展闭环（`tsc --noEmit` + 沙箱 `console.error` 捕获）与 Stage Use 感知/输入桥接。
 
-## Phase 3：AI Agent 侧边栏与 Ghost Blocks
+**退出标准检查清单**
 
-第三阶段在可控、可回滚的审批框架内引入 AI 协助能力，兼顾复杂任务的安全性与日常编辑的响应速度。
+- [ ] Sidecar 随 Tauri 主进程启停，无僵尸进程残留；异常崩溃后 UI 可通过 `liunium_status` 感知并拉起恢复。
+- [ ] SSE 断连重连后通过 `after_seq` 无丢包、无重复回放 `token_delta`、`tool_start`、`tool_end`、`approval_required` 与 `error` 事件。
+- [ ] Ghost Blocks 补全在取消/连击场景下无悬空 SVG 节点；`Tab` 接受、`Esc` 拒绝在 Capture 阶段可靠拦截，不误触发工作区快捷键。
+- [ ] 构造含不存在变量或缺失扩展的 AI 生成脚本，2-Tick Dry-Run 与 Block-LSP 在写入工作区前准确拦截并触发修正重试。
+- [ ] 任意破坏性 Agent 工具调用均可在 `CheckpointDiff` 中按 SHA-256 精确回滚至执行前快照。
 
-### 主要工作内容
+### Stage 4：双轨运行时、`oneblock-cc` 与端侧模型
 
-- 集成轻量无头引擎 **TinadecCoreLite**，以 `Abstractions`、`Engine`、`Governance`、`Host` 四个模块支撑跨平台 AI 交互。
-- 采用 `Bus(seq) + SSE + Deferred` 事件与审批模型，驱动右侧 AI Agent 侧边栏中的工具执行确认（`PendingPrompts`）。
-- 实现 `CheckpointDiff`：在 AI 修改项目文件前自动保存快照，支持变更预览与一键回滚。
-- 实现 **Ghost Blocks** 极速补全通道：绕过主 Agent 循环，直接通过 `.blocklyGhostGroup` SVG 图层渲染半透明预测积木，支持 `Tab` 采纳、`Esc` 取消及 `AbortController` 请求取消。
-- 通过统一多模型网关支持新手免费 API、OpenAI 兼容接口与本地 Ollama 模型。
+**工程范围**
 
-### 退出验收标准
+- 支持运行时双轨切换：`TurboWarp JS`（高兼容默认轨道）与 `Rust Native`（高性能实验轨道）。
+- 集成 `oneblock-cc` 编译器，支持将 `.sb3` 降级为 `OneBlock IR`，生成 Python + `pygame` 或 C++ + `Raylib` 工程及独立可执行文件，详情见 [插件沙箱、Skills、端侧模型与 oneblock-cc](/dev/plugins-edge-and-compiler)。
+- 引入 3 个 ~0.5B 端侧垂直模型（Scratch FIM、NL2Scratch、Multimodal SVG），提供标准版与轻量版 GGUF/ONNX 量化层级。
+- 完整落地双轨插件系统（IDE 插件 / Block Extension 权限沙箱）与 `/skill-creator` 技能系统。
 
-- [ ] AI 发起修改操作前必须生成可恢复快照；执行一键回滚后，工作区积木与磁盘目录完整恢复至编辑前状态。
-- [ ] 审批挂起期间关闭或重连侧边栏，可通过 `seq` 序号恢复未完成的审批状态。
-- [ ] Ghost Blocks 补全请求在用户继续拖拽或取消时立即终止旧请求，不产生残留幽灵积木或阻塞主线程。
-- [ ] 详细规范参见 [AI Agent 核心与 Ghost Blocks](/dev/agent-core)。
+**退出标准检查清单**
 
-## 并行轨道：OneBlock 开放协议规范
+- [ ] 同一基准项目可在 `TurboWarp JS` 与 `Rust Native` 双轨间切换执行并对比帧率与行为差异报告。
+- [ ] `oneblock-cc` 可将典型交互小游戏编译为独立可运行 Python+`pygame` 与 C++ + `Raylib` 产物，30 FPS 协作调度器行为稳定。
+- [ ] 离线状态下可在本地 CPU/GPU 推理运行至少一套轻量级 FIM 端侧模型，无外部网络请求依赖。
+- [ ] 越权 Block Extension 在沙箱内被权限枚举（`hardware`/`network`/`fs`）明确拦截并记录审计日志。
 
-OneBlock 协议用于把桌面端编辑器与外部 AI Agent 解耦，使不同工具能够通过统一的 WebSocket 或 HTTP 接口读写项目状态。
+### Stage 5：Rust/WASM/`wgpu` 高性能积木画布
 
-在推进 Phase 1 至 Phase 3 的同时，团队并行完善 `/oneblock/v1` 接口草案。OneBlock 参考了 OneBot 的消息与动作路由思路，将事件通知与操作指令标准化。AgentWarp 文档站仅保留简要说明 [OneBlock 协议简介](/oneblock/overview)，完整字段与动作定义维护在独立的协议文档站中。
+**工程范围**
 
-## Phase 4（延后）：多语言编译器与端侧小模型
+- 以 Rust/WASM/`wgpu` 渲染引擎逐步替代历史 `scratch-blocks` SVG DOM 画布。
+- 保持与 `Scratch-IR AST`、Ghost Blocks、`Visual Block Diff` 及无障碍键盘导航的协议兼容。
+- 针对超大型项目（10,000+ 积木）建立分块剔除（Frustum Culling）、合批渲染与增量布局引擎。
 
-延后低优先级扩展可以将有限的开发精力集中在核心编辑器稳定性与协议完整性上。
+**退出标准检查清单**
 
-以下两项能力保留在长期规划中，待 Phase 3 与 OneBlock 规范稳定后再启动实施：
+- [ ] 加载含 10,000+ 积木的真实大型工程时，平移与缩放帧率稳定达到 60 FPS（中端集显设备）。
+- [ ] 积木拖拽吸附、C-Block 动态拉伸、注释卡片与 Ghost Blocks 交互与 SVG 版本行为一致。
+- [ ] 支持无缝回退开关至原版 SVG 画布以保障极限场景兼容性。
 
-- **多语言编译器与原生导出**：以单向导出后端的方式将项目编译为 C++ / Rust / MinGW 原生 `.exe` 可执行文件，详细设计参见 [插件安全边界与编译器规划](/dev/plugin-and-compiler)。
-- **端侧小模型（Edge Models）**：计划引入约 0.5B 参数量级的本地专用模型，覆盖 Scratch 补全（FIM）、自然语言生成积木（NL2Scratch）以及矢量图辅助生成（SVG）。在此之前，先通过统一多模型网关验证交互流程与评测基准。
+## 4. 并行轨道：OneBlock `/oneblock/v1`
 
-## 为什么当前不使用 Rust 重写 `scratch-vm`
+OneBlock 开放协议轨道（`/oneblock/v1`）与 Stage 1–4 并行推进，其权威协议规范维护于外部站点 `https://xiguaooo.github.io/oneblock-docs/`。站内总览入口见 [OneBlock 协议总览](/oneblock/overview)。
 
-保留 TurboWarp 原生 JavaScript 虚拟机可以避免高昂的兼容性重建成本，并直接继承现有扩展生态。
+并行协作边界如下：
 
-在引入 Tauri（Rust）后端后，将 `scratch-vm` 一并重写为 Rust 虽然看似能提升执行性能，但在当前阶段会带来严重风险。以下表格对比了两种方案的实际影响：
-
-| 评估维度 | 保留 JS 版 `scratch-vm` + Rust 后端 | 当前用 Rust 重写 `scratch-vm` |
-| --- | --- | --- |
-| 历史作品兼容性 | 直接沿用 TurboWarp 多年打磨的 30 FPS 调度、克隆顺序与碰撞边界，行为一致 | 需从零复现大量隐含行为，早期将消耗大量精力修复细微差异 |
-| 社区扩展生态 | 物理、3D、网络、硬件等 JS/TS 扩展开箱即用 | 现有 JS 扩展无法直接运行，需要重新设计桥接层或重写扩展 |
-| 实际性能瓶颈 | 将文件解析、Diff、Git 与协议路由移至 Rust，界面保持流畅 | Scratch 作品的常见瓶颈在于大资源与 Diff 计算，而非单纯脚本解释速度 |
-| 交付周期与风险 | 可按阶段快速交付可用桌面端 | 战线显著拉长，核心编辑器长期无法进入稳定阶段 |
-
-## 下一步阅读
-
-- 了解前后端分层与数据流设计：[系统架构总览](/dev/architecture)
-- 查看 Phase 1 界面区域与主题变量要求：[VS Code 界面复刻规范](/dev/ui-replication)
-- 查看团队协作流程与提交要求：[团队协作与开发规范](/dev/contributing)
+- **IR 契约对齐**：AgentWarp 的 `oneblock-ir` crate 与 `oneblock-cc` 编译器严格消费 `/oneblock/v1` 定义的指令与扩展降级语义（`BLOCK` / `LOWER` / `STUB` / `BRIDGE`）。
+- **版本隔离**：主宿主通过 `oneblock_proxy` IPC 与外部/本地 OneBlock 服务通信，协议版本不兼容时明确返回结构化错误，不做静默降级猜测。
+- **变更节奏**：OneBlock 规范升级不得阻塞 Stage 0–2 主线发布；每个 Minor 版本对齐后补充回归用例。

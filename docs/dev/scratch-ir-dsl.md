@@ -1,172 +1,188 @@
-# Scratch-IR 与 DSL 规范
+# Scratch-IR 与 DSL 正式规范
 
-本文档定义 `Scratch-IR` 的双向无损转换流水线、Python 风格 `code.scratchdsl` 语法规则、元数据保留策略以及防止模型幻觉的 Opcode 白名单校验机制。
+本文档定义 AgentWarp 的无损中间表示管线、正式 EBNF 文法、核心 Opcode 映射表、确定性块 ID 生成规则、错误码字典与往返不变量。该规范由 Rust `oneblock-ir` crate 唯一实现，并作为 Git Diff、AI 编程（Ghost Blocks / Block-LSP）与 `oneblock-cc` 的共享契约。
 
-## 设计背景：为什么不能直接向 AI 发送 `project.json`
-
-将底层 `project.json` 转换为可读的中间表示层，可以大幅降低上下文体积并减少大模型生成错误积木的概率。
-
-Scratch 原始的 `project.json` 面向虚拟机反序列化设计，而非面向人类阅读或语言模型推理。直接将其作为提示词或版本管理文件会带来三个明显问题：
-
-1. **上下文膨胀**：一个普通的跳跃小游戏包含数百个积木节点，每个积木都带有冗长的随机哈希 ID、`next` / `parent` 双向指针、`shadow`、`topLevel` 等结构字段，体积可达数万字符。
-2. **结构易碎**：修改单个控制块嵌套关系时，模型需要同时维护多个随机 ID 的双向引用，极易出现断链、循环引用或孤儿积木。
-3. **幻觉高发**：模型在缺少明确语法约束的情况下，容易把其他编程语言的写法或不存在的 Scratch opcode 写入 JSON，导致项目无法加载。
-
-`Scratch-IR` 提供了一套简洁的 Python 风格文本表示（`code.scratchdsl`），把视觉积木的结构忠实映射为清晰的缩进语法，同时确保与 `project.json` 之间的无损往返转换。
-
-## 双向无损转换流水线
-
-统一的抽象语法树（AST）将 JSON 结构与文本语法解耦，确保编译和反编译两个方向遵守同一套语义规则。
+## 1. 无损管线
 
 ```text
-+---------------+    反编译     +-----------+    格式化     +-------------------+
-|  project.json | -----------> |           | -----------> |                   |
-|  (TurboWarp)  |              | Scratch-IR|              |  code.scratchdsl  |
-|               | <----------- |    AST    | <----------- |  (Python 风格文本) |
-+---------------+     编译     +-----------+     解析     +-------------------+
-                                     |
-                                     v
-                           [ Opcode 白名单校验 ]
-                           [ 坐标与注释完整性检查 ]
+project.json (TurboWarp/Scratch 3.0)
+        ^
+        |  lower / lift (100% 字段保留 + @raw 透传)
+        v
+Scratch-IR AST (Rust 强类型抽象语法树)
+        ^
+        |  parse / format (确定性排序 + 4 空格缩进 + LF)
+        v
+sprites/<Name>/code.scratchdsl
 ```
 
-| 阶段 | 输入 | 输出 | 核心保障 |
+管线承诺：任意合法 `project.json` 经 `project.json -> Scratch-IR AST -> code.scratchdsl -> Scratch-IR AST -> project.json` 往返后，执行语义、变量/列表引用、扩展声明与未知字段完全等价。
+
+## 2. 正式 EBNF 文法
+
+```ebnf
+program        = { top_item } ;
+top_item       = declaration | script | comment_line ;
+
+declaration    = ( "var" | "list" | "broadcast" ) ident [ "=" literal ]
+                 [ "@" "cloud" ] [ "@" "monitor" "(" kv_list ")" ] ";" ;
+
+script         = { annotation } hat_header block_body ;
+annotation     = pos_ann | note_ann ;
+pos_ann        = "@pos" "(" signed_int "," signed_int ")" ;
+note_ann       = "@note" "(" string_lit ")" ;
+
+hat_header     = "@" opcode "(" [ arg_list ] ")"
+               | "@custom.define" ident "(" [ param_list ] ")"
+                 [ "warp" ] ;
+
+block_body     = "{" { statement } "}"
+               | { statement } ;
+
+statement      = { note_ann }
+                 ( c_block | simple_stmt | raw_stmt ) ;
+
+c_block        = c_opcode "(" [ arg_list ] ")" "{" { statement } "}"
+                 [ "else" "{" { statement } "}" ] ;
+
+c_opcode       = "control.if_then"
+               | "control.if_else"
+               | "control.repeat"
+               | "control.repeat_until"
+               | "control.forever" ;
+
+simple_stmt    = opcode "(" [ arg_list ] ")" ";"
+               | "call" ident "(" [ arg_list ] ")" ";" ;
+
+raw_stmt       = "@raw" "(" string_lit "," json_object ")" ";" ;
+
+arg_list       = arg { "," arg } ;
+arg            = [ ident "=" ] expr ;
+
+expr           = reporter_call
+               | shadow_lit
+               | dropdown_lit
+               | var_ref
+               | list_ref
+               | param_ref
+               | "(" expr ")"
+               | raw_expr ;
+
+reporter_call  = opcode "(" [ arg_list ] ")" ;
+raw_expr       = "@raw" "(" string_lit "," json_object ")" ;
+shadow_lit     = "~" literal ;
+dropdown_lit   = "#" ident ":" string_lit ;
+var_ref        = "$" ident ;
+list_ref       = "@" ident ;
+param_ref      = "%" ident ;
+
+param_list     = param { "," param } ;
+param          = ( "num_str" | "bool" ) ident [ "=" literal ] ;
+
+opcode         = ident "." ident ;
+kv_list        = ident "=" literal { "," ident "=" literal } ;
+literal        = number_lit | string_lit | bool_lit ;
+bool_lit       = "true" | "false" ;
+signed_int     = [ "-" ] digit { digit } ;
+number_lit     = signed_int [ "." digit { digit } ] ;
+ident          = ( letter | "_" ) { letter | digit | "_" | "-" } ;
+string_lit     = '"' { escaped_char | any_char_except_quote } '"' ;
+comment_line   = "//" { any_char_except_lf } "\n" ;
+```
+
+### 2.1 `@pos(x, y)` 与自动布局规则
+
+- 当 DSL 显式包含 `@pos(x, y)` 时，解析器原样写入顶级脚本块坐标（精确到整数像素）。
+- 当脚本省略 `@pos`（例如由 AI 或人工快速编写的新脚本）时，布局器按角色内已有脚本最大 `y` 值与前序估算高度执行 **`+180px` 垂直自动布局规则**，避免脚本堆叠重叠。
+
+### 2.2 `@note("...")` 与 `@raw(...)` 透传
+
+- `@note("...")` 对应 Scratch `comments` 节点，绑定至紧随其后的 hat 或 statement；多行文本统一转义为 `\n`。
+- `@raw(opcode_str, json_payload)` 用于无损承载未建模的第三方扩展积木、特殊 `mutation` 属性或历史遗留非标准 shadow 结构。
+
+### 2.3 DSL 示例
+
+```text
+var score = 0;
+list history;
+
+@pos(40, 40)
+@note("主循环初始化")
+@event.when_green_flag() {
+    data.set_variable(variable=#VARIABLE:"score", value=~0);
+    control.repeat(~10) {
+        motion.move_steps(steps=~10);
+        control.if_then(condition=sensing.touching_object(object=#TOUCHINGOBJECTMENU:"_edge_")) {
+            motion.if_on_edge_bounce();
+        }
+    }
+}
+
+@custom.define jump(num_str height = 12) warp {
+    motion.change_y_by(dy=%height);
+}
+```
+
+## 3. 核心 Opcode 映射表
+
+| DSL Opcode | Scratch 3.0 Opcode | 类型 | 关键输入/字段 |
 | --- | --- | --- | --- |
-| JSON 解析 | `project.json` 单角色 blocks 表 | `Scratch-IR AST` | 还原积木链顺序、输入槽位、影子积木与变量引用 |
-| DSL 格式化 | `Scratch-IR AST` | `code.scratchdsl` | 固定缩进、键序与元数据注解位置，保证输出确定 |
-| DSL 解析 | `code.scratchdsl` | `Scratch-IR AST` | 识别语法错误与行号，供编辑器与 AI 修正 |
-| 白名单校验 | `Scratch-IR AST` | 校验结果或结构化错误 | 拦截不在当前项目允许集合内的积木 opcode |
-| JSON 编译 | `Scratch-IR AST` | `project.json` 单角色 blocks 表 | 重建合法的 `next`、`parent`、`topLevel` 与确定性 ID |
+| `event.when_green_flag` | `event_whenflagclicked` | Hat | 无 |
+| `event.when_key_pressed` | `event_whenkeypressed` | Hat | `KEY_OPTION` (dropdown) |
+| `event.when_broadcast_received` | `event_whenbroadcastreceived` | Hat | `BROADCAST_OPTION` (dropdown) |
+| `control.if_then` | `control_if` | C-Block | `CONDITION`, `SUBSTACK` |
+| `control.if_else` | `control_if_else` | C-Block | `CONDITION`, `SUBSTACK`, `SUBSTACK2` |
+| `control.repeat` | `control_repeat` | C-Block | `TIMES`, `SUBSTACK` |
+| `control.repeat_until` | `control_repeat_until` | C-Block | `CONDITION`, `SUBSTACK` |
+| `control.forever` | `control_forever` | C-Block | `SUBSTACK` |
+| `motion.move_steps` | `motion_movesteps` | Statement | `STEPS` |
+| `motion.change_y_by` | `motion_changeyby` | Statement | `DY` |
+| `motion.if_on_edge_bounce` | `motion_ifonedgebounce` | Statement | 无 |
+| `looks.say_for_secs` | `looks_sayforsecs` | Statement | `MESSAGE`, `SECS` |
+| `data.set_variable` | `data_setvariableto` | Statement | `VARIABLE` (field), `VALUE` |
+| `data.add_to_list` | `data_addtolist` | Statement | `LIST` (field), `ITEM` |
+| `sensing.touching_object` | `sensing_touchingobject` | Reporter(Boolean) | `TOUCHINGOBJECTMENU` |
+| `operator.add` | `operator_add` | Reporter | `NUM1`, `NUM2` |
+| `operator.gt` | `operator_gt` | Reporter(Boolean) | `OPERAND1`, `OPERAND2` |
+| `sound.play_until_done` | `sound_playuntildone` | Statement | `SOUND_MENU` |
 
-## `project.json` 与 `code.scratchdsl` 对比示例
+## 4. 三源 Opcode 白名单
 
-对比原始 JSON 与等价 DSL，可以直观看出 `Scratch-IR` 如何保留完整语义并去除冗余噪声。
+`oneblock-ir` 解析与 Block-LSP 校验仅接受来自以下三个权威源合并后的 Opcode 白名单：
 
-### 原始 `project.json` 片段
+1. **内置核心集**：Scratch 3.0 / TurboWarp 内置 10 大积木分类（Motion、Looks、Sound、Events、Control、Sensing、Operators、Variables、Lists、My Blocks）完整枚举。
+2. **已加载扩展集**：当前工程 `project.meta.json` 声明且已解析的扩展 `getInfo()` 返回的积木定义。
+3. **项目本地自定义集**：当前角色 `code.scratchdsl` 内由 `@custom.define` 声明的 `proccode` 签名集合。
 
-```json
-{
-  "b_001": {
-    "opcode": "event_whenflagclicked",
-    "next": "b_002",
-    "parent": null,
-    "inputs": {},
-    "fields": {},
-    "shadow": false,
-    "topLevel": true,
-    "x": 120,
-    "y": 80
-  },
-  "b_002": {
-    "opcode": "control_forever",
-    "next": null,
-    "parent": "b_001",
-    "inputs": {
-      "SUBSTACK": [2, "b_003"]
-    },
-    "fields": {},
-    "shadow": false,
-    "topLevel": false
-  },
-  "b_003": {
-    "opcode": "motion_movesteps",
-    "next": null,
-    "parent": "b_002",
-    "inputs": {
-      "STEPS": [1, [4, "10"]]
-    },
-    "fields": {},
-    "shadow": false,
-    "topLevel": false
-  }
-}
-```
+不在三源白名单内且未使用 `@raw(...)` 透传的 Opcode，一律触发 `E_UNKNOWN_OPCODE` 或 `E_MISSING_EXT`。
 
-### 等价的 `code.scratchdsl`
+## 5. 确定性稳定 Block ID 生成规则
 
-```python
-@pos(120, 80)
-@note("主循环：持续向前移动")
-when green_flag:
-    forever:
-        move_steps(10)
-```
-
-在相同逻辑下，文本体积减少约 75%，嵌套关系通过 4 空格缩进直接表达，不再暴露随机 ID 与双向链表指针。
-
-## 元数据保留规则（`@pos` 与 `@note`）
-
-显式元数据注解可以确保代码在文本与图形工作区之间来回转换时，不会丢失画布排版或开发者注释。
-
-### 坐标注解 `@pos(x, y)`
-
-- 每个顶层积木栈（`topLevel: true`）在 DSL 中必须附带 `@pos(x, y)` 注解，记录其在 `scratch-blocks` 工作区中的起始坐标。
-- `x` 与 `y` 统一取整数或按确定性规则截断至约定小数位，避免浮点微差造成无效 Diff。
-- 如果 AI 新增一段顶层脚本且未显式指定 `@pos`，编译器自动将其放置在现有脚本下方并留出固定垂直间距（例如 `+180` 像素），避免与旧积木重叠。
-
-### 注释注解 `@note("...")`
-
-- `@note("...")` 对应 Scratch 工作区中的积木注释（comment）内容。
-- 注释紧邻其附着的积木行上方或顶层帽子积木上方书写。
-- 若原注释包含关联宽高或折叠状态，附加元数据在 `sprite.json` 的注释索引表中按稳定 ID 保存，避免污染 DSL 正文。
-
-## Opcode 白名单校验机制
-
-Opcode 白名单可以在编译前拦截不存在或未启用的积木指令，是防止 AI 幻觉进入项目文件的核心防线。
+为消除重复序列化导致的无意义 Git Diff，所有未携带原始 ID 的新建或规范化积木均按以下规则生成稳定 ID：
 
 ```text
-DSL / AI 输出 -> 语法解析为 AST -> 提取每个节点的 opcode
-                                         |
-                    +--------------------+--------------------+
-                    |                                         |
-             在白名单集合内                              不在白名单集合内
-                    |                                         |
-                    v                                         v
-             继续编译为 JSON                        拒绝写入并输出错误报告
-                                                    (行号 / 非法指令 / 相近建议)
+canonical_key = sprite_id + "|" + script_index + "|" + ast_path + "|" + opcode + "|" + normalized_inputs_hash
+block_id      = "aw_" + base62(sha256(canonical_key)[0..12])
 ```
 
-### 白名单构成
+- 从 `.sb3` 首次解构时，优先保留原始 `block_id` 写入 IR；仅在新建积木、冲突合并重命名或 ID 撞车时触发确定性生成。
+- `ast_path` 使用父子槽位索引（如 `0/SUBSTACK/2/CONDITION`），不依赖内存指针地址或随机 UUID。
 
-1. **Scratch 核心积木集**：涵盖事件、控制、运动、外观、声音、侦测、运算、变量与列表的标准 opcode。
-2. **已启用扩展积木集**：根据 `project.meta.json` 中声明的扩展列表动态合并对应扩展的 opcode（例如画笔 `pen_*` 或音乐 `music_*`）。
-3. **自定义积木（Procedures）**：从当前角色的 `procedures_prototype` 定义中动态提取合法调用签名。
+## 6. 诊断错误码字典
 
-### 错误报告格式
+| 错误码 | 级别 | 触发条件 | 恢复建议 |
+| --- | --- | --- | --- |
+| `E_SYNTAX` | Error | 括号未闭合、缺少分号、非法字面量或意外 Token | 检查报错行列号附近的语法分隔符 |
+| `E_UNKNOWN_OPCODE` | Error | `opcode` 不在三源白名单内且未包裹 `@raw(...)` | 确认拼写、加载对应扩展或改用 `@raw` |
+| `E_MISSING_EXT` | Error | 引用了扩展前缀积木，但 `project.meta.json` 未声明该扩展 | 在 `extensions` 中添加扩展 ID 与来源 |
+| `E_INVALID_INPUT` | Error | 输入槽位类型不匹配（如将普通 Statement 放入 Boolean 槽位）或必填字段缺失 | 对照 Opcode 映射表补全参数与类型 |
+| `E_DANGLING_PTR` | Error | `$var`、`@list`、`%param` 或 `next`/`parent` 指针指向不存在的声明或块 ID | 补齐声明或修复合并冲突中的悬空引用 |
 
-当校验失败时，转换器不执行静默跳过或猜测替换，而是返回包含精确位置与修复建议的结构化错误：
+## 7. 四条形式化往返不变量
 
-```json
-{
-  "code": "E_UNKNOWN_OPCODE",
-  "severity": "error",
-  "file": "sprites/Hero/code.scratchdsl",
-  "line": 5,
-  "column": 9,
-  "symbol": "move_forward",
-  "message": "未识别的积木指令 'move_forward'。",
-  "suggestions": ["move_steps", "change_x_by"]
-}
-```
+`oneblock-ir` CI 回归套件对每个测试样本强制校验以下四条不变量：
 
-## 往返确定性不变量与测试策略
-
-严格的确定性不变量可以保证 `Scratch-IR` 转换器在长期演进中不会意外破坏既有项目。
-
-### 必须满足的不变量
-
-- **幂等性**：对任意合法项目 $P$，执行两次连续的 `project.json -> DSL -> project.json` 转换后，归一化语义树完全一致。
-- **文本稳定**：未修改 AST 时，重复执行格式化生成的 `code.scratchdsl` 逐字节完全一致。
-- **未知字段保真**：遇到暂未映射到 DSL 语法糖的扩展字段或特殊属性时，以标准回退形式（如 `@raw(...)`）无损透传，禁止静默丢弃。
-- **引用完整性**：编译产物中所有 `next`、`parent`、`inputs` 指针必须闭合，不存在悬空 ID 或循环链表。
-
-### 自动化测试策略
-
-1. **语料库往返测试**：维护覆盖基础积木、嵌套循环、克隆、自定义积木、注释与常见扩展的 `.sb3` 测试集，每次修改转换器均自动执行往返比对。
-2. **负样本白名单测试**：构造包含拼写错误 opcode、未启用扩展与非法参数类型的 DSL 片段，断言校验器能准确拦截并给出预期错误码。
-3. **确定性快照测试**：在 CI 中验证相同输入在 macOS、Windows 与 Linux 上生成的 `code.scratchdsl` SHA-256 哈希一致。
-
-## 下一步阅读
-
-- 了解 DSL 文件如何组织进项目目录：[Git 目录解构与可视化对比](/dev/git-deconstruction)
-- 查看 AI 如何在修改前使用白名单与快照：[AI Agent 核心与 Ghost Blocks](/dev/agent-core)
+1. **拓扑等价（Topology Equivalence）**：往返前后每个角色的脚本树节点集合、父子关系与 `SUBSTACK` 顺序完全同构。
+2. **语义与数据等价（Semantic & Data Equivalence）**：所有变量/列表/广播/自定义积木名称、默认值、shadow 输入类型与 `warp` 标志位完全一致。
+3. **幂等稳定性（Idempotent Fixed Point）**：对同一 AST 连续执行两次 `format(parse(format(ast)))`，输出的 `code.scratchdsl` 与 `project.json` 字节序列完全相等。
+4. **未知内容零丢失（Lossless Unknown Preservation）**：原文件中任何未建模的扩展字段、`mutation` 属性或注释文本均通过 `@raw(...)` 或 `@note(...)` 完整往返，零静默丢弃。

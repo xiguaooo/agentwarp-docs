@@ -11,23 +11,25 @@ const WORKFLOW_FILE = path.join(ROOT_DIR, '.github', 'workflows', 'deploy.yml')
 
 const EXPECTED_DOCS = [
   'index.md',
-  // guide (8)
-  'guide/what-is-agentwarp.md',
-  'guide/quick-start.md',
-  'guide/vscode-workspace.md',
-  'guide/ai-assistant.md',
-  'guide/ai-drawing.md',
-  'guide/git-and-cloud.md',
-  'guide/models-and-plugins.md',
-  'guide/faq.md',
+  // guide (10)
+  'guide/getting-started.md',
+  'guide/workspace-and-themes.md',
+  'guide/daily-creation.md',
+  'guide/model-setup.md',
+  'guide/ai-coding.md',
+  'guide/ai-vector-studio.md',
+  'guide/ai-extensions-and-stage-use.md',
+  'guide/git-and-collaboration.md',
+  'guide/plugins-skills-and-export.md',
+  'guide/troubleshooting-and-glossary.md',
   // dev (8)
   'dev/roadmap.md',
   'dev/architecture.md',
-  'dev/ui-replication.md',
+  'dev/ui-and-theming.md',
   'dev/scratch-ir-dsl.md',
   'dev/git-deconstruction.md',
-  'dev/agent-core.md',
-  'dev/plugin-and-compiler.md',
+  'dev/agent-and-ghost-blocks.md',
+  'dev/plugins-edge-and-compiler.md',
   'dev/contributing.md',
   // oneblock brief (1)
   'oneblock/overview.md'
@@ -106,9 +108,11 @@ const expectedFiles = [
   'index.html',
   'logo.png',
   'favicon.png',
-  'guide/what-is-agentwarp.html',
-  'guide/quick-start.html',
+  'guide/getting-started.html',
+  'guide/model-setup.html',
+  'guide/ai-extensions-and-stage-use.html',
   'dev/roadmap.html',
+  'dev/agent-and-ghost-blocks.html',
   'oneblock/overview.html'
 ]
 

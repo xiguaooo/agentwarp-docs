@@ -1,47 +1,19 @@
-# AgentWarp 文档站
+# AgentWarp 官方文档站
 
-这里是 **AgentWarp** 的官方中文文档站，用大白话把使用方式、团队开发架构和 OneBlock 开放协议都讲清楚。
+基于 VitePress 构建的 AgentWarp 官方文档站，共包含 **20 篇文档**（首页 + 10 篇按使用时间线编排的使用手册 + 8 篇工程级开发指南 + 1 篇 OneBlock 开放协议概览），并配置了 GitHub Pages 自动编译部署工作流。
 
-## 怎么在本地跑起来？
+## 目录结构
 
-你需要先确保电脑上装好了 [Node.js](https://nodejs.org/)（建议 18 或更高版本）。
+- `docs/index.md`：首页与阅读指引
+- `docs/guide/`（10 篇）：按真实使用时间线编排的使用手册（安装启动、工作台与专注模式、日常创作、AI 模型配置、AI 编程、矢量工坊、AI 自写拓展与 Stage Use、Git 协作、插件/Skills/打包、排障与术语）
+- `docs/dev/`（8 篇）：工程开发规范（逐步 Rust 替换路线图、Tauri IPC 契约、原版源码 UI 改造点、Scratch-IR EBNF、Git 解构 Schema、Liunium 与 Ghost Blocks、插件/端侧模型/`oneblock-cc`、仓库协作测试）
+- `docs/oneblock/overview.md`：OneBlock `/oneblock/v1` 开放协议概览与独立协议站入口
 
-### 1. 安装依赖
-
-打开终端，进入这个文件夹，运行下面这行命令把需要的工具包下载下来：
+## 本地预览与校验
 
 ```bash
 npm install
-```
-
-### 2. 本地预览文档（边改边看）
-
-运行下面这行命令启动本地预览服务器：
-
-```bash
 npm run docs:dev
-```
-
-启动后，终端里会给出一个本地网址（通常是 `http://localhost:5173`）。用浏览器打开就能看效果，改完任何 `.md` 文档保存后页面会自动刷新。
-
-### 3. 打包生成静态网站
-
-如果要把文档站部署到网上，可以运行打包命令：
-
-```bash
-npm run docs:build
-```
-
-打包好的网页文件会生成在 `docs/.vitepress/dist` 目录里。想提前看看打包后的最终效果，可以再运行：
-
-```bash
-npm run docs:preview
-```
-
-### 4. 运行自动化检查和测试
-
-每次改完文档或结构，建议跑一下测试脚本，确认 22 篇文档都齐全、标题没漏、内部链接没写断、网站也能顺利打包：
-
-```bash
 npm test
+VITEPRESS_BASE=/agentwarp-docs/ npm run docs:build
 ```

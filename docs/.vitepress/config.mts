@@ -6,7 +6,7 @@ export default defineConfig({
   base,
   lang: 'zh-CN',
   title: 'AgentWarp 文档',
-  description: 'AgentWarp 使用手册、开发指南与架构说明',
+  description: 'AgentWarp 使用手册、工程开发指南与架构规范',
   cleanUrls: true,
   lastUpdated: true,
 
@@ -42,7 +42,7 @@ export default defineConfig({
 
     nav: [
       { text: '首页', link: '/' },
-      { text: '使用手册', link: '/guide/what-is-agentwarp', activeMatch: '/guide/' },
+      { text: '使用手册', link: '/guide/getting-started', activeMatch: '/guide/' },
       { text: '开发指南', link: '/dev/roadmap', activeMatch: '/dev/' },
       { text: '开放协议', link: '/oneblock/overview', activeMatch: '/oneblock/' }
     ],
@@ -50,31 +50,33 @@ export default defineConfig({
     sidebar: {
       '/guide/': [
         {
-          text: '使用手册',
+          text: '使用手册（按使用时间线）',
           items: [
-            { text: '认识 AgentWarp', link: '/guide/what-is-agentwarp' },
-            { text: '快速入门', link: '/guide/quick-start' },
-            { text: '多面板工作区', link: '/guide/vscode-workspace' },
-            { text: '智能补全与对话辅助', link: '/guide/ai-assistant' },
-            { text: '角色造型与动画生成', link: '/guide/ai-drawing' },
-            { text: '目录存储与云端协作', link: '/guide/git-and-cloud' },
-            { text: '模型配置与扩展插件', link: '/guide/models-and-plugins' },
-            { text: '常见问题与术语表', link: '/guide/faq' }
+            { text: '01 认识 AgentWarp 与安装启动', link: '/guide/getting-started' },
+            { text: '02 工作台布局、皮肤与专注模式', link: '/guide/workspace-and-themes' },
+            { text: '03 日常创作：积木、造型、声音与调试', link: '/guide/daily-creation' },
+            { text: '04 配置 AI 模型', link: '/guide/model-setup' },
+            { text: '05 AI 编程：Ghost Blocks、分屏 DSL 与对话', link: '/guide/ai-coding' },
+            { text: '06 AI 矢量工坊：绘图、重绘与逐帧动画', link: '/guide/ai-vector-studio' },
+            { text: '07 进阶能力：AI 自写拓展、自愈调试与 Stage Use', link: '/guide/ai-extensions-and-stage-use' },
+            { text: '08 目录化工程与可视化 Git 协作', link: '/guide/git-and-collaboration' },
+            { text: '09 插件、Skills 与多端导出打包', link: '/guide/plugins-skills-and-export' },
+            { text: '10 排障手册与术语词典', link: '/guide/troubleshooting-and-glossary' }
           ]
         }
       ],
       '/dev/': [
         {
-          text: '开发指南',
+          text: '开发指南（工程规范与逐步 Rust 替换）',
           items: [
-            { text: '开发路线图', link: '/dev/roadmap' },
-            { text: '整体架构说明', link: '/dev/architecture' },
-            { text: '工作区界面实现规范', link: '/dev/ui-replication' },
-            { text: 'Scratch-IR 中间表示规范', link: '/dev/scratch-ir-dsl' },
-            { text: '工程解构与差异对比', link: '/dev/git-deconstruction' },
-            { text: '智能核心与补全机制', link: '/dev/agent-core' },
-            { text: '插件沙箱与编译规划', link: '/dev/plugin-and-compiler' },
-            { text: '协作规范与测试流程', link: '/dev/contributing' }
+            { text: 'D1 开发路线图与逐步 Rust 替换策略', link: '/dev/roadmap' },
+            { text: 'D2 系统架构与 Tauri IPC 契约', link: '/dev/architecture' },
+            { text: 'D3 UI 骨架、Token 皮肤与原版源码改造点', link: '/dev/ui-and-theming' },
+            { text: 'D4 Scratch-IR 与 DSL 正式规范', link: '/dev/scratch-ir-dsl' },
+            { text: 'D5 解构目录、Git 引擎与 Visual Block Diff', link: '/dev/git-deconstruction' },
+            { text: 'D6 Agent 内核（Liunium）、Ghost Blocks 与防幻觉', link: '/dev/agent-and-ghost-blocks' },
+            { text: 'D7 插件沙箱、Skills、端侧模型与 oneblock-cc', link: '/dev/plugins-edge-and-compiler' },
+            { text: 'D8 工程仓库规范、本地构建与协作测试', link: '/dev/contributing' }
           ]
         }
       ],

@@ -1,144 +1,183 @@
-# Git 目录解构与可视化对比
+# 解构目录、Git 引擎与 Visual Block Diff
 
-本文档规定 `.sb3` 项目拆解为 Git 目录的文件布局、确定性序列化规则、Visual Block Diff 渲染机制，以及面向中国大陆网络环境的远程同步方案。
+本文档定义 AgentWarp 将单体 `.sb3` 压缩包解构为对 Git 友好的确定性目录结构、JSON 元数据 Schema、资产 MD5 去重与孤儿回收、Rust Git 引擎、`Visual Block Diff` 渲染契约、3-way 合并规则及国内网络远端同步策略。
 
-## 为什么拆解 `.sb3` 压缩包
+## 1. 标准解构目录布局
 
-将单一的 `.sb3` 二进制压缩包拆分为按角色组织的纯文本目录，可以使 Scratch 项目支持标准的 Git 差异对比、分支合并与代码审查。
-
-传统的 `.sb3` 文件本质上是一个 ZIP 压缩包。每次只修改一个角色的移动速度，Git 也只能显示“二进制文件已更改”，无法查看具体变更内容，更无法在多人协作时自动合并不同角色的改动。
-
-## 解构目录布局
-
-标准化的目录结构将项目元数据、角色逻辑、角色属性与媒体资源分离，减少协作时的文件冲突范围。
+二进制 `.sb3` 文件无法在 Git 中进行行级 diff 或并发合并。`sb3-core` 将每个工程解构为以下规范目录：
 
 ```text
-[Project_Name]/
-├── project.meta.json               # 项目级元数据（扩展列表、监视器、兼容选项、格式版本）
-├── assets/                         # 共享与按内容哈希命名的媒体资源
-│   ├── a1b2c3d4e5f6.svg            # 矢量造型（MD5 命名，天然去重）
-│   └── 987654fedcba.wav            # 音效资源
-└── sprites/
-    ├── Stage/
-    │   ├── sprite.json             # 舞台变量、列表、造型引用、声音引用、注释索引
-    │   └── code.scratchdsl         # 舞台逻辑脚本（Scratch-IR DSL 格式）
-    └── <Name>/
-        ├── sprite.json             # 角色位置、大小、方向、图层、造型与声音清单
-        └── code.scratchdsl         # 该角色的积木脚本（Scratch-IR DSL 格式）
+<project-root>/
+  .agentwarp/
+    workspace.json          # 仅本地状态（建议加入 .gitignore）
+  project.meta.json         # 全局工程元数据、扩展清单、舞台与角色顺序
+  assets/                   # MD5 内容寻址资产池（自动去重）
+    83a9787d4cb6f3b7632b4ddfebf74367.wav
+    cd21514d0531fdffb22204e0ec5ed84b.svg
+  sprites/
+    Stage/
+      sprite.json           # 舞台属性、造型/声音清单与变量初始值
+      code.scratchdsl       # 舞台脚本 DSL
+    <Name>/
+      sprite.json           # 角色坐标、尺寸、方向、造型/声音清单
+      code.scratchdsl       # 角色脚本 DSL
 ```
 
-| 路径 | 职责说明 | Git 合并友好度 |
-| --- | --- | --- |
-| `project.meta.json` | 记录项目版本、已启用扩展、画布与 TurboWarp 扩展参数 | 高（键序固定，改动频率低） |
-| `sprites/<Name>/code.scratchdsl` | 以 Python 风格文本保存该角色的全部积木逻辑 | 极高（逐行 Diff，清晰可读） |
-| `sprites/<Name>/sprite.json` | 保存变量、列表、造型清单、音量与显示状态等结构属性 | 高（按字段排序，按角色隔离） |
-| `assets/` | 按文件内容 MD5 哈希存储图片与音频，避免重复提交 | 高（相同素材仅保存一份） |
+`<Name>` 在落盘前经过跨平台文件名消毒（替换 `/ \ : * ? " < > |` 并规避 `CON`/`NUL` 等 Windows 保留名），冲突时附加稳定短哈希后缀。真实显示名始终保留于 `sprite.json` 的 `name` 字段。
 
-### 元数据文件示例
+## 2. 元数据文件完整示例
 
-`project.meta.json` 只保存项目级全局配置，不包含任何具体角色的积木逻辑，从而保持体积小且变动低频：
+### 2.1 `project.meta.json`
 
 ```json
 {
-  "extensions": ["pen"],
-  "formatVersion": 1,
+  "agentwarpFormat": "1.0",
+  "extensions": [
+    "pen",
+    {
+      "id": "customSensor",
+      "source": "workspace://extensions/customSensor.ts",
+      "trustLevel": "sandboxed"
+    }
+  ],
   "meta": {
-    "agent": "AgentWarp",
-    "semver": "3.0.0"
+    "agent": "AgentWarp/0.1.0",
+    "semver": "3.0.0",
+    "vm": "2.3.4"
   },
-  "monitors": [],
+  "monitors": [
+    {
+      "id": "var_score",
+      "mode": "default",
+      "opcode": "data_variable",
+      "params": {
+        "VARIABLE": "score"
+      },
+      "spriteName": null,
+      "value": 0,
+      "visible": true,
+      "x": 5,
+      "y": 5
+    }
+  ],
+  "projectName": "PlatformerDemo",
+  "spritesOrder": [
+    "Stage",
+    "Player"
+  ],
   "stageSize": {
     "height": 360,
     "width": 480
-  }
+  },
+  "targetFps": 30
 }
 ```
 
-## 确定性序列化规则
+### 2.2 `sprites/<Name>/sprite.json`
 
-确定性序列化确保相同内容在任何时间、任何平台上都生成完全相同的字节流，从而消除无关的 Git Diff 噪音。
-
-在没有确定性规则的情况下，JSON 键序随机变化、浮点尾数抖动或操作系统换行符差异会导致一次微小的参数修改产生上千行无效改动。AgentWarp 的 Rust 后端在写入时强制执行以下规则：
-
-1. **键名排序**：所有 JSON 对象的键按字典序（ASCII 升序）稳定输出。
-2. **固定缩进**：JSON 统一使用 2 空格缩进，DSL 统一使用 4 空格缩进，文件末尾固定保留单个换行符。
-3. **浮点精度**：坐标、缩放与音量等浮点属性统一四舍五入至固定小数位（如 4 位），避免 `-0` 与 `0` 或 `10.000000000001` 之类的抖动。
-4. **统一换行符**：全仓库文本文件强制使用 LF（`\n`），禁止写入 CRLF（`\r\n`）。
-5. **稳定标识**：对于未改动的顶层脚本与变量，保留既有确定性标识，避免每次保存重新随机生成 ID。
-
-### 优化前后的 Diff 对比示例
-
-```diff
-# 未启用确定性序列化（修改 1 个参数触发大量噪音）
--  "x": 120.00000000000001,
--  "name": "Hero",
--  "y": -0,
--  "size": 100
-+  "size": 100,
-+  "y": 0,
-+  "name": "Hero",
-+  "x": 120
-
-# 启用确定性序列化（仅显示真实变更）
--        move_steps(10)
-+        move_steps(15)
+```json
+{
+  "broadcasts": {},
+  "costumes": [
+    {
+      "assetId": "cd21514d0531fdffb22204e0ec5ed84b",
+      "dataFormat": "svg",
+      "md5ext": "cd21514d0531fdffb22204e0ec5ed84b.svg",
+      "name": "idle",
+      "rotationCenterX": 24,
+      "rotationCenterY": 24
+    }
+  ],
+  "currentCostume": 0,
+  "direction": 90,
+  "draggable": false,
+  "isStage": false,
+  "layerOrder": 1,
+  "lists": {},
+  "name": "Player",
+  "rotationStyle": "left-right",
+  "size": 100,
+  "sounds": [
+    {
+      "assetId": "83a9787d4cb6f3b7632b4ddfebf74367",
+      "dataFormat": "wav",
+      "md5ext": "83a9787d4cb6f3b7632b4ddfebf74367.wav",
+      "format": "",
+      "name": "pop",
+      "rate": 48000,
+      "sampleCount": 1123
+    }
+  ],
+  "variables": {
+    "var_vy": [
+      "vy",
+      0
+    ]
+  },
+  "visible": true,
+  "volume": 100,
+  "x": 0,
+  "y": -60
+}
 ```
 
-## Visual Block Diff（可视化积木对比）
+## 3. MD5 资产去重与孤儿回收（Orphan GC）
 
-Visual Block Diff 将文本层的结构化差异映射回图形积木工作区，让不熟悉代码 Diff 的创作者也能直接看懂改了什么。
+- **写入去重**：每次导入造型或音频时，`sb3-core` 计算原始内容二进制 MD5（小写十六进制），若 `assets/<md5>.<ext>` 已存在且大小一致则跳过物理写入，直接复用引用计数。
+- **孤儿回收**：执行 `project_save` 且 `runAssetGc: true` 时，宿主扫描 `project.meta.json` 及全部 `sprites/*/sprite.json` 中的 `md5ext` 引用集合 `R`，列出 `assets/` 目录中实际文件集合 `F`。差集 `F - R` 仅在以下条件同时满足时安全删除：
+  - 不存在未解决的 Git 合并冲突（防止误删对端分支仍引用的资产）；
+  - 未被用户手动标记在 `.agentwarp/pinned-assets.json` 中。
 
-```text
-旧版 AST / sprite.json ----+
-                           +---> [Rust Diff 引擎] ---> 结构化变更集
-新版 AST / sprite.json ----+                           (added / removed / modified)
-                                                              |
-                                                              v
-                                               [前端 scratch-blocks 渲染]
-                                               绿增 / 红删 / 黄改 + 侧边变更计数
+## 4. 五条确定性序列化规则
+
+为保证零无意义 Git Diff，所有写入磁盘的工程文件必须遵守以下规则：
+
+1. **ASCII 键名升序**：所有 JSON 对象键严格按 ASCII 字典序递归排序。
+2. **固定缩进**：JSON 文件统一使用 `2` 空格缩进；`code.scratchdsl` 统一使用 `4` 空格缩进；禁止使用 Tab 缩进。
+3. **统一换行符**：全平台强制写入 `LF`（`\n`），禁止输出 `CRLF`（`\r\n`），文件末尾保留单一换行符。
+4. **4 位小数浮点规范化**：坐标、方向、缩放、音量等浮点数值统一四舍五入至最多 `4` 位小数，并剔除 `-0.0` 与多余尾随零。
+5. **稳定 Block ID**：遵循 [Scratch-IR 与 DSL 正式规范](/dev/scratch-ir-dsl) 的确定性 ID 规则，未修改的脚本块跨次保存 ID 恒定不变。
+
+## 5. Rust Git 引擎与 Commit Graph 数据契约
+
+宿主层优先使用 `git2`（libgit2）执行本地只读与基础提交操作，针对 SSH 代理、LFS 或复杂凭据回退至受控系统 Git CLI 调用。禁止在前端通过 Node 子进程调用 Git。
+
+前端 `Commit Graph` 组件消费 `git_log_graph` 返回的 DAG 节点数组：
+
+```ts
+export interface CommitGraphNode {
+  oid: string;
+  parents: string[];       // length 0=root, 1=normal, >=2=merge
+  author: string;
+  timestamp: number;       // Unix seconds (UTC)
+  message: string;
+  refs: string[];          // e.g. ["HEAD -> main", "origin/main", "tag: v0.1"]
+}
 ```
 
-| 变更类型 | 视觉标记 | 计算判定规则 |
+渲染器按拓扑序分配泳道索引（lane index），支持点击任意两个节点触发 `git_diff_blocks`。
+
+## 6. Visual Block Diff 渲染规则
+
+`Visual Block Diff` 将 `baseRef` 与 `targetRef` 的 `code.scratchdsl` 解析为双侧 AST，按稳定 Block ID 与子树哈希对齐后输出四类标记：
+
+| 变更类型 | 视觉着色 Token | 渲染行为 |
 | --- | --- | --- |
-| 新增（Added） | 绿色边框与浅绿高亮 | 新版本中存在，但在旧版本对应脚本栈中无匹配节点 |
-| 删除（Removed） | 红色边框与半透明删除指示 | 旧版本中存在，但在新版本中已被移除的积木节点 |
-| 修改（Modified） | 黄色边框并标记具体变更槽位 | 积木 opcode 相同，但输入参数、字段值或注释内容发生变化 |
+| 新增积木/脚本（Added） | `--aw-diff-added`（绿色） | 积木轮廓高亮 + `+` 角标，右侧视图展开显示 |
+| 删除积木/脚本（Removed） | `--aw-diff-removed`（红色） | 半透明删除线样式 + `-` 角标，左侧视图保留显示 |
+| 逻辑/参数修改（Modified） | `--aw-diff-modified`（黄色） | 高亮变更槽位，悬停展示旧值与新值对比浮层 |
+| 仅 `@pos(x, y)` 位移（Position-Only） | 中性弱化灰框 | 默认折叠为顶部“仅位置变更”弱提示标签，不计入逻辑冲突计数 |
 
-### 渲染原则
+## 7. 3-Way 合并冲突解决契约
 
-- Diff 高亮采用非侵入式叠层样式渲染，不改写原积木的真实数据模型。
-- 当用户只修改某一角色时，侧边栏源代码管理面板优先展示发生变化的 `sprites/<Name>/` 条目，点击后直接跳转到对应脚本并居中显示改动积木。
-- 对于纯坐标移动（仅 `@pos` 变化）但逻辑未变的脚本，界面默认以次要提示标识，避免干扰对逻辑变更的审阅。
+当 `git_merge` 返回 `status: "conflict"` 时：
 
-## 中国大陆网络环境适配
+- **文件级划分**：`project.meta.json` 与 `sprite.json` 按 JSON 字段级 3-way 合并；`code.scratchdsl` 按顶级脚本块与语句块级 3-way 合并，禁止在单行 JSON 上留存破坏结构的冲突标记供用户手改。
+- **冲突记录**：若两侧同时修改同一积木的参数、同一角色属性或删除/修改竞争，UI 并排展示 `Base`、`Ours`、`Theirs` 三栏可视化积木视图，并提供“保留我方”、“采用对方”、“同时保留（重排 `@pos`）”与“在 DSL 中手动编辑”四种裁决。
+- **闭环校验**：所有冲突标记消除后，必须先通过 `oneblock-ir` 解析校验（零 `E_SYNTAX` / `E_DANGLING_PTR`），才允许完成合并提交。
 
-面向国内用户的云端同步方案应优先保证长期稳定与凭证安全，避免依赖高风险或高延迟的第三方中继。
+## 8. 国内网络友好远端同步策略
 
-AgentWarp 的主要用户与创作者位于中国大陆。在 Git 远程托管与同步链路设计上，团队执行以下原则：
-
-| 方案类型 | 推荐状态 | 说明 |
-| --- | --- | --- |
-| 国内 Git 平台（Gitee / AtomGit） | 优先推荐 | 直连延迟低、账号体系成熟，适合日常克隆、提交与推送 |
-| 用户自建代理配置 | 支持 | 允许在设置中配置 HTTP/SOCKS 代理以访问 GitHub 等境外托管平台 |
-| 两阶段签名 URL 下载 | 推荐（大资源） | 元数据与资源下载地址分离，通过短时效签名 URL 拉取大型资源文件 |
-| 公共写令牌镜像服务 | 禁止使用 | 存在访问令牌泄露与项目被篡改的严重安全风险 |
-| 不稳定的公共 Cloudflare Workers 中继 | 不作为默认依赖 | 在国内网络环境下波动明显，容易导致推送中断或超时 |
-
-### 安全约束
-
-- 用户的 Git 访问令牌仅存储在操作系统提供的安全凭据存储中（如 macOS Keychain、Windows Credential Manager），不以明文形式写入项目目录或配置文件。
-- 提交前检查逻辑应自动拦截包含 `.env`、密钥文件或本地缓存目录的误提交。
-
-## Phase 2 验收检查清单
-
-在合并目录解构与可视化对比功能前，需通过以下检查项：
-
-- [ ] 连续两次保存同一未修改项目后，`git diff` 输出为空。
-- [ ] 在 macOS 与 Windows 上打开并保存相同项目，换行符均为 LF 且文件哈希一致。
-- [ ] 单角色参数修改仅触发 `sprites/<Name>/code.scratchdsl` 对应行变化，且 Visual Block Diff 准确显示黄色高亮。
-- [ ] 通过 Gitee 或 AtomGit 完成仓库克隆、提交与推送全流程，凭据未以明文形式出现在工作区目录中。
-
-## 下一步阅读
-
-- 了解 DSL 语法与无损转换细节：[Scratch-IR 与 DSL 规范](/dev/scratch-ir-dsl)
-- 查看 AI 修改如何与快照和 Diff 联动：[AI Agent 核心与 Ghost Blocks](/dev/agent-core)
+- **直连优先**：默认内置 Gitee 与 AtomGit HTTPS 端点探测，国内网络直连推拉，无需额外加速层。
+- **用户可控代理**：在设置面板支持配置 HTTP / SOCKS5 代理地址，并可按远端主机名单独开关；代理参数仅作为运行时请求配置传递给 `git_sync_remote`，不篡改全局系统环境。
+- **OS Keychain 凭据托管**：个人访问令牌（PAT）与密码强制写入操作系统钥匙串（macOS Keychain / Windows Credential Manager / Linux Secret Service），严禁明文写入 `.git/config`、`.agentwarp/` 或任何日志。

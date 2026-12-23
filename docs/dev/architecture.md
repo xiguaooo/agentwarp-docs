@@ -1,171 +1,323 @@
-# 系统架构总览
+# 系统架构与 Tauri IPC 契约
 
-本文档定义 AgentWarp 的双层桌面架构、前后端职责边界、进程间通信（IPC）机制以及典型操作的数据流转路径。
+本文档定义 AgentWarp 的三层系统架构、进程边界、Tauri 2 IPC 命令注册表、二进制资源协议与关键数据流。所有前后端通信必须通过本契约声明的强类型接口进行，禁止前端直接访问文件系统或绕过宿主进程执行 Shell 命令。
 
-## 整体分层架构
+## 1. 三层架构总览
 
-清晰的双层架构可以将高频交互与底层重负载计算分离，避免文件系统或版本控制操作阻塞图形界面。
-
-AgentWarp 由 **Tauri / Rust 宿主后端** 与 **TurboWarp TypeScript / JavaScript 前端** 组成，并通过独立的无头 AI 核心与统一协议网关对外连接：
+AgentWarp 采用**前端表现层 + Rust 安全宿主层 + 无头 Agent 内核层**的三层分离架构：
 
 ```text
-+-----------------------------------------------------------------------+
-|  前端工作台: TurboWarp + VS Code 布局壳 (TypeScript / JavaScript)      |
-|  +-----------------------+  +-----------------------+                 |
-|  | VS Code 布局壳         |  | scratch-gui           |                 |
-|  | dockview / allotment  |  | scratch-paint         |                 |
-|  | @vscode/codicons      |  | (Paper.js 矢量编辑器)  |                 |
-|  +-----------------------+  +-----------------------+                 |
-|  +-----------------------+  +-----------------------+                 |
-|  | scratch-blocks        |  | scratch-vm            |                 |
-|  | (2016-2018 Blockly)   |  | scratch-render (WebGL)|                 |
-|  | + .blocklyGhostGroup  |  |                       |                 |
-|  +-----------------------+  +-----------------------+                 |
-+----------------------^-----------------------^------------------------+
-                       | Tauri IPC Commands    | Ghost Blocks 直连
-                       | & 事件推送             | (AbortController)
-+----------------------v-----------------------|------------------------+
-|  宿主后端: Tauri (Rust)                      |                        |
-|  +---------------+ +-----------------+ +-----v---------------+        |
-|  | 文件 IO 与     | | Git 目录管理与   | | 多模型网关           |        |
-|  | .sb3 编解码   | | 确定性序列化     | | Cloud / Ollama      |        |
-|  +---------------+ +-----------------+ +-----^---------------+        |
-|  +---------------+ +-----------------+ +-----|---------------+        |
-|  | Scratch-IR    | | Diff 引擎        | | OneBlock 网关        |        |
-|  | 双向转换器     | | 结构化增删改计算  | | WebSocket / HTTP    |        |
-|  +---------------+ +-----------------+ +-----^---------------+        |
-|  +-------------------------------------------+---------------+        |
-|  | 编译器调度器 (Phase 4 预留: C++ / Rust / MinGW / SDL2)      |        |
-|  +-----------------------------------------------------------+        |
-+----------------------------------------------|------------------------+
-                                               | /oneblock/v1
-+----------------------------------------------v------------------------+
-|  AI 核心层: TinadecCoreLite (无头共享引擎)                              |
-|  Abstractions | Engine | Governance | Host                            |
-|  Bus(seq) + SSE + Deferred 审批 / CheckpointDiff 快照调度             |
-+-----------------------------------------------------------------------+
++-------------------------------------------------------------------+
+| Layer 1: 前端工作台 (Modified turbowarp-gui, WebView2/WKWebView)  |
+| - VS Code 骨架 (dockview / allotment / codicons) + Token 皮肤     |
+| - scratch-blocks (SVG, Stage 5 替换为 wgpu) + scratch-vm/render   |
+| - Ghost Blocks SVG 覆盖层、Visual Block Diff、Commit Graph UI     |
++---------------------------------+---------------------------------+
+                                  | Tauri 2 IPC (invoke / events)
+                                  | + asset:// 自定义协议
+                                  v
++-------------------------------------------------------------------+
+| Layer 2: Tauri 2 Rust 宿主 (核心进程)                             |
+| - sb3-core (解包/打包/MD5 去重/GC) & oneblock-ir (AST/DSL 往返)   |
+| - git2 / CLI 包装器、OS Keychain、代理配置与国内直连同步          |
+| - 权限裁决、oneblock_proxy、Liunium sidecar 生命周期与健康监控    |
++---------------------------------+---------------------------------+
+                                  | 本地回环 HTTP/SSE (/api/v1)
+                                  | 仅绑定 127.0.0.1 + 临时令牌
+                                  v
++-------------------------------------------------------------------+
+| Layer 3: Liunium .NET 11 Headless Agent Core (Sidecar 进程)       |
+| - Liunium v0.1.0 + LiuniumAgent v0.1.0                            |
+| - DmaEA / TinaChat / ModelHealthRegistry / Governance / LoopGuard |
+| - ToolHost (PathGuard / McpBridge) + CheckpointDiff (SHA-256)     |
+| - SQLite 持久化 (Storage.Migrations.Sqlite)                       |
++-------------------------------------------------------------------+
 ```
 
-## 前后端职责边界
+## 2. 分层职责矩阵
 
-明确列出各层负责与不负责的任务，可以防止业务逻辑跨层堆积，降低后续维护与升级成本。
-
-| 层级 | 模块 | 核心职责 | 不承担的职责 |
+| 职责域 | 前端 (`turbowarp-gui`) | Tauri 2 Rust 宿主 | `Liunium` `.NET 11` Sidecar |
 | --- | --- | --- | --- |
-| 宿主后端（Rust） | 文件 I/O 与 `.sb3` | 解压、校验、打包大型 `.sb3` 资源包，监听本地文件变化 | 不直接渲染舞台或处理鼠标拖拽事件 |
-| 宿主后端（Rust） | Git 目录管理 | 维护解构目录布局，执行确定性保存以及 Git 状态、拉取、提交、推送 | 不直接修改前端积木 SVG 节点 |
-| 宿主后端（Rust） | `Scratch-IR` 转换器 | 在 `project.json` 与 `code.scratchdsl` 之间无损互转，执行 Opcode 白名单校验 | 不负责推测或补全缺失的积木语义 |
-| 宿主后端（Rust） | Diff 引擎 | 比较两个版本的 AST 或 `sprite.json`，输出新增、删除、修改节点列表 | 不直接决定前端颜色主题或弹窗样式 |
-| 宿主后端（Rust） | OneBlock 网关 | 暴露标准化 WebSocket / HTTP 服务与 Action Router | 不内置特定云端模型的业务提示词 |
-| 宿主后端（Rust） | 编译器调度器 | Phase 4 中调用外部 `rustc`、MinGW 等工具链完成单向导出 | 不替代前端 `scratch-vm` 的实时调试运行 |
-| 前端（TS/JS） | `scratch-gui` / `scratch-paint` | 嵌入角色列表、造型编辑器（Paper.js）、声音面板与扩展库界面 | 不直接调用操作系统命令行或 Git 进程 |
-| 前端（TS/JS） | `scratch-blocks` | 渲染与编辑积木脚本，承载 Visual Block Diff 高亮与幽灵积木图层 | 不执行大文件磁盘读写或 AST 全量 Diff |
-| 前端（TS/JS） | `scratch-vm` / `scratch-render` | 按 Scratch 规则调度 30 FPS 脚本执行、克隆体、广播与 WebGL 舞台渲染 | 不负责持久化 Git 历史与快照管理 |
+| UI 布局、主题 Token、积木画布 | 主责 | 仅提供原生窗口边框/菜单钩子 | 无 |
+| `scratch-vm` 运行与 2-Tick Dry-Run | 主责（含无头 VM 实例） | 提供测试触发 IPC | 通过工具桥接调用验证结果 |
+| `.sb3` 解包/打包与资产 MD5 去重 | 仅传路径与元数据 | 主责（`sb3-core`） | 禁止直接操作 ZIP |
+| `Scratch-IR` ↔ `code.scratchdsl` 编解码 | 消费诊断与预览 | 主责（`oneblock-ir`） | 消费 DSL 文本与错误码 |
+| Git 操作、Commit Graph、3-way Merge | 视图与人工裁决交互 | 主责（`git2`/CLI + Keychain） | 只读查看状态或触发受控提案 |
+| 大体积造型/声音二进制加载 | 通过 `asset://` URL 读取 | 主责（授权目录映射与流式响应） | 不直接传输二进制主体 |
+| LLM 路由、SSE 事件流、工具循环与审批 | 订阅事件与展示审批卡片 | 管理进程启停与端口令牌分发 | 主责 |
+| 文件变更快照与 SHA-256 回滚 | 展示 Diff 与触发回滚 | 校验宿主级权限 | 主责（`CheckpointDiff`） |
+| OneBlock `/oneblock/v1` 请求代理 | 发起语义请求 | 主责（`oneblock_proxy`） | 通过宿主桥接访问 |
 
-## 进程间通信（IPC）边界设计
+## 3. Tauri IPC 公共类型与错误枚举
 
-清晰的 IPC 接口可以控制跨进程数据传输开销，确保前端与 Rust 后端之间的调用可预测且易于测试。
+所有 IPC 命令返回统一结构：成功返回对应 Payload，失败返回可序列化的 `IpcError`。
 
-AgentWarp 将前后端通信收敛为三类通道：
+```ts
+export type IpcErrorCode =
+  | "E_IO"
+  | "E_PERMISSION_DENIED"
+  | "E_INVALID_INPUT"
+  | "E_NOT_FOUND"
+  | "E_SB3_CORRUPT"
+  | "E_IR_DIAGNOSTIC"
+  | "E_GIT_CONFLICT"
+  | "E_GIT_AUTH"
+  | "E_CHECKPOINT_HASH_MISMATCH"
+  | "E_ONEBLOCK_UPSTREAM"
+  | "E_SIDECAR_UNAVAILABLE";
 
-1. **请求-响应命令（Tauri `invoke`）**：用于一次性明确操作，如打开项目、触发确定性保存、请求计算 Diff、执行 Git 提交或创建快照。参数与返回值使用强类型结构体序列化。
-2. **异步事件推送（Tauri Event）**：用于后端主动通知前端，如文件在外部被修改、Git 推送进度更新、`CheckpointDiff` 快照完成或 AI 审批请求到达。
-3. **OneBlock 协议通道（`/oneblock/v1`）**：用于解耦 `TinadecCoreLite` 或外部 AI 工具与编辑器之间的交互，通过 WebSocket / HTTP 转发标准化动作与状态事件。
+export interface IpcError {
+  code: IpcErrorCode;
+  message: string;
+  detail?: string;
+  /** 仅当 code === "E_IR_DIAGNOSTIC" 时填充 */
+  diagnostics?: IrDiagnostic[];
+  /** 可用于重试或 UI 定位的上下文键 */
+  context?: Record<string, string>;
+}
 
-### 通信设计准则
-
-- 大体积二进制资源（例如高分辨率图片或长音频）通过本地路径句柄或按需读取方式传递，不在单次 IPC JSON 载荷中重复编码传输。
-- 前端只向后端发送意图与最小变更集，由 Rust 后端完成文件校验与原子写入，降低崩溃时损坏项目的风险。
-- 涉及 Ghost Blocks 的低延迟补全请求绕过主 Agent 循环与重型快照流程，直接连接多模型网关并通过 `AbortController` 管理请求生命周期。
-
-## 核心数据流 walkthrough
-
-追踪典型操作的数据流转路径，有助于开发者快速定位故障所在的层级与模块。
-
-### 1. 打开项目（`.sb3` 或 Git 解构目录）
-
-打开项目时，系统需要完成文件校验、格式转换与虚拟机加载，同时保持界面可响应。
-
-```text
-用户选择 .sb3 / Git 目录
-        |
-        v
-[前端] 调用 IPC: open_project(path)
-        |
-        v
-[Rust 后端] 解压或读取 project.meta.json / sprites/<Name>/
-        |---> 校验 Opcode 白名单与资源完整性
-        |---> 若为 Git 目录，将 code.scratchdsl 编译回 project.json
-        v
-[前端] 将 project.json 与资源句柄加载至 scratch-vm
-        |
-        v
-[前端] scratch-blocks 渲染工作区，scratch-render 绘制舞台首帧
+export interface IrDiagnostic {
+  code:
+    | "E_SYNTAX"
+    | "E_UNKNOWN_OPCODE"
+    | "E_MISSING_EXT"
+    | "E_INVALID_INPUT"
+    | "E_DANGLING_PTR";
+  file: string;
+  line: number;
+  column: number;
+  message: string;
+}
 ```
 
-### 2. 用户编辑积木并保存
+## 4. 正式 Tauri IPC 命令注册表
 
-保存流程需要把前端积木状态转换为确定性的磁盘文件，避免产生无意义的版本控制噪音。
+### 4.1 工程打开、保存、解构与打包
 
-```text
-用户在 scratch-blocks 拖动或修改积木参数
-        |
-        v
-[前端] scratch-vm 更新内存中的目标角色状态与坐标
-        |
-        v
-用户触发保存（或自动保存定时器到期）
-        |
-        v
-[前端] 导出当前工作区快照 -> 调用 IPC: save_project_snapshot(payload)
-        |
-        v
-[Rust 后端] 解析为 AST -> 保留 @pos 与 @note -> 执行确定性序列化
-        |---> 写入 sprites/<Name>/code.scratchdsl 与 sprite.json
-        |---> 触发 Diff 引擎更新未提交变更标记
-        v
-[前端] 刷新侧边栏 Git 文件状态与 Visual Block Diff 指示器
+| Rust 命令名 | TS 调用名 | 请求参数 | 响应结构 | 关键错误码 |
+| --- | --- | --- | --- | --- |
+| `project_open_sb3` | `project_open_sb3` | `OpenSb3Request` | `OpenProjectResponse` | `E_NOT_FOUND`, `E_SB3_CORRUPT` |
+| `project_open_dir` | `project_open_dir` | `OpenDirRequest` | `OpenProjectResponse` | `E_NOT_FOUND`, `E_IR_DIAGNOSTIC` |
+| `project_save` | `project_save` | `SaveProjectRequest` | `SaveProjectResponse` | `E_IO`, `E_IR_DIAGNOSTIC` |
+| `project_deconstruct` | `project_deconstruct` | `DeconstructRequest` | `DeconstructResponse` | `E_SB3_CORRUPT`, `E_IO` |
+| `project_pack_sb3` | `project_pack_sb3` | `PackSb3Request` | `PackSb3Response` | `E_IR_DIAGNOSTIC`, `E_IO` |
+
+```ts
+export interface OpenSb3Request {
+  sb3Path: string;
+  targetDir?: string;
+}
+
+export interface OpenDirRequest {
+  workspaceDir: string;
+}
+
+export interface OpenProjectResponse {
+  workspaceDir: string;
+  metaJson: string;
+  projectJson: string;
+  assetBaseUrl: string; // e.g. "asset://localhost/<scope_id>/"
+  diagnostics: IrDiagnostic[];
+}
+
+export interface SaveProjectRequest {
+  workspaceDir: string;
+  projectJson: string;
+  /** 默认开启 orphan GC 与确定性排序 */
+  runAssetGc?: boolean;
+}
+
+export interface SaveProjectResponse {
+  writtenFiles: string[];
+  removedOrphanAssets: string[];
+  contentHash: string;
+}
+
+export interface DeconstructRequest {
+  sb3Path: string;
+  outputDir: string;
+  overwrite?: boolean;
+}
+
+export interface DeconstructResponse {
+  workspaceDir: string;
+  spriteCount: number;
+  assetCount: number;
+  deduplicatedCount: number;
+}
+
+export interface PackSb3Request {
+  workspaceDir: string;
+  outputSb3Path: string;
+}
+
+export interface PackSb3Response {
+  outputSb3Path: string;
+  sizeBytes: number;
+  sha256: string;
+}
 ```
 
-### 3. 应用 AI Agent 的修改建议
+### 4.2 Git 操作
 
-应用 AI 修改时，系统必须先保留可恢复快照，再经过用户确认并将结构化变更同步回工作区。
-
-```text
-用户在右侧 AI 侧边栏提出修改需求
-        |
-        v
-[TinadecCoreLite] 通过 Bus(seq) 规划操作并生成待审批动作
-        |
-        v
-[前端] 收到 PendingPrompts，展示改动说明与目标角色
-        |
-        v
-用户点击“允许” (Deferred 解除阻塞)
-        |
-        v
-[Rust 后端] 创建 CheckpointDiff 预编辑快照
-        |---> 通过 Scratch-IR 校验 AI 输出的 DSL 与 Opcode 白名单
-        |---> 原子写入目标文件并计算结构化 Diff (新增/删除/修改)
-        v
-[前端] 重新加载受影响角色的积木并渲染绿/红/黄高亮
-        |
-        +---> 若用户对结果不满意，一键触发 rollback_checkpoint() 恢复快照
-```
-
-## 关键架构权衡
-
-记录架构取舍的理由，可以帮助团队在后续需求变化时判断是否需要调整设计前提。
-
-| 决策点 | 当前选择 | 主要收益 | 已知代价与缓解方式 |
+| Rust 命令名 | 请求参数 | 响应结构 | 关键错误码 |
 | --- | --- | --- | --- |
-| 后端语言 | Tauri + Rust | 内存占用低、并发文件与 Diff 处理快、易于调度原生编译器 | 开发初期需维护 Rust/TS 两套类型定义；通过统一协议契约与文档约束缓解 |
-| 虚拟机实现 | 保留 JS 版 `scratch-vm` | 完整保留 `.sb3` 与社区扩展兼容性，缩短交付周期 | 单角色极端计算场景受 JS 引擎限制；Phase 4 提供原生导出后端弥补 |
-| 积木编辑器 | 沿用 `scratch-blocks` | 保持 Scratch 经典拖拽手感与垂直积木布局 | 基于 2016–2018 Blockly 分支，扩展需采用非侵入式装饰器并核实真实源码 |
-| AI 与编辑器通信 | 独立 `OneBlock` 网关 | AI 引擎可与 `Lunar_X 2.0` 等项目复用，便于第三方接入 | 需额外维护一层协议路由；通过 Docs-First 规范控制接口复杂度 |
+| `git_status` | `{ workspaceDir: string }` | `GitStatusResponse` | `E_NOT_FOUND`, `E_IO` |
+| `git_commit` | `GitCommitRequest` | `{ oid: string }` | `E_INVALID_INPUT`, `E_IO` |
+| `git_log_graph` | `GitLogRequest` | `CommitGraphResponse` | `E_NOT_FOUND`, `E_IO` |
+| `git_diff_blocks` | `GitDiffRequest` | `BlockDiffResponse` | `E_IR_DIAGNOSTIC`, `E_NOT_FOUND` |
+| `git_merge` | `GitMergeRequest` | `GitMergeResponse` | `E_GIT_CONFLICT`, `E_IO` |
+| `git_sync_remote` | `GitSyncRequest` | `GitSyncResponse` | `E_GIT_AUTH`, `E_GIT_CONFLICT` |
 
-## 下一步阅读
+```ts
+export interface GitStatusResponse {
+  branch: string;
+  ahead: number;
+  behind: number;
+  staged: string[];
+  unstaged: string[];
+  conflicts: string[];
+}
 
-- 了解 UI 布局壳与主题变量规范：[VS Code 界面复刻规范](/dev/ui-replication)
-- 深入学习无损双向转换规则：[Scratch-IR 与 DSL 规范](/dev/scratch-ir-dsl)
-- 查看 AI 审批流与幽灵积木实现：[AI Agent 核心与 Ghost Blocks](/dev/agent-core)
+export interface GitCommitRequest {
+  workspaceDir: string;
+  message: string;
+  authorName?: string;
+  authorEmail?: string;
+  paths?: string[];
+}
+
+export interface GitLogRequest {
+  workspaceDir: string;
+  limit?: number;
+  branch?: string;
+}
+
+export interface CommitGraphResponse {
+  nodes: Array<{
+    oid: string;
+    parents: string[];
+    author: string;
+    timestamp: number;
+    message: string;
+    refs: string[];
+  }>;
+}
+
+export interface GitDiffRequest {
+  workspaceDir: string;
+  baseRef: string;
+  targetRef: string;
+}
+
+export interface BlockDiffResponse {
+  sprites: Array<{
+    spriteName: string;
+    added: string[];
+    removed: string[];
+    modified: string[];
+    positionOnly: string[];
+  }>;
+}
+
+export interface GitMergeRequest {
+  workspaceDir: string;
+  sourceBranch: string;
+}
+
+export interface GitMergeResponse {
+  status: "clean" | "conflict";
+  mergeCommitOid?: string;
+  conflictFiles: string[];
+}
+
+export interface GitSyncRequest {
+  workspaceDir: string;
+  remote: string;
+  branch: string;
+  direction: "pull" | "push";
+  proxyUrl?: string;
+}
+
+export interface GitSyncResponse {
+  updatedRefs: string[];
+  message: string;
+}
+```
+
+### 4.3 检查点与回滚、OneBlock 代理及 Liunium 状态
+
+| Rust 命令名 | 请求参数 | 响应结构 | 关键错误码 |
+| --- | --- | --- | --- |
+| `checkpoint_list` | `{ workspaceDir: string }` | `CheckpointListResponse` | `E_SIDECAR_UNAVAILABLE` |
+| `checkpoint_create` | `{ workspaceDir: string; label: string }` | `CheckpointEntry` | `E_IO`, `E_SIDECAR_UNAVAILABLE` |
+| `checkpoint_rollback` | `{ workspaceDir: string; checkpointId: string; expectedSha256: string }` | `RollbackResponse` | `E_CHECKPOINT_HASH_MISMATCH`, `E_IO` |
+| `oneblock_proxy` | `OneBlockProxyRequest` | `OneBlockProxyResponse` | `E_ONEBLOCK_UPSTREAM`, `E_PERMISSION_DENIED` |
+| `liunium_status` | `{}` | `LiuniumStatusResponse` | `E_SIDECAR_UNAVAILABLE` |
+
+```ts
+export interface CheckpointEntry {
+  id: string;
+  label: string;
+  createdAt: string;
+  manifestSha256: string;
+  fileCount: number;
+}
+
+export interface CheckpointListResponse {
+  items: CheckpointEntry[];
+}
+
+export interface RollbackResponse {
+  checkpointId: string;
+  restoredFiles: string[];
+  verifiedSha256: string;
+}
+
+export interface OneBlockProxyRequest {
+  method: "GET" | "POST";
+  /** 必须以 "/oneblock/v1/" 开头，宿主拒绝任意路径穿越 */
+  path: string;
+  body?: unknown;
+  timeoutMs?: number;
+}
+
+export interface OneBlockProxyResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+export interface LiuniumStatusResponse {
+  state: "starting" | "ready" | "degraded" | "stopped" | "crashed";
+  version: string;
+  agentVersion: string;
+  baseUrl?: string;
+  authToken?: string;
+  pid?: number;
+  lastError?: string;
+}
+```
+
+## 5. 大体积二进制资产协议（Tauri `asset://`）
+
+Scratch 项目常包含数十 MB 的 SVG/PNG 造型与 WAV/MP3 音频。禁止将资产转换为 Base64 经由 JSON IPC 传输。
+
+- **协议映射**：Rust 宿主在打开工程时将 `<workspaceDir>/assets/` 注册进 Tauri `asset` 作用域，返回作用域前缀 `asset://localhost/<scope_id>/`。
+- **内容寻址**：前端请求 `asset://localhost/<scope_id>/<md5>.<ext>`，宿主校验 `<md5>` 格式与规范化路径（阻止 `..` 穿越）后直接零拷贝/流式响应，并携带 `Cache-Control: immutable`。
+- **生命周期**：工程切换或窗口关闭时立即撤销旧作用域，避免跨项目越权读取。
+
+## 6. 关键数据流走查
+
+### 6.1 打开并保存 `.sb3` 工程
+
+1. 前端调用 `project_open_sb3`，Rust `sb3-core` 解压 ZIP、按内容 MD5 去重写入 `assets/`，生成 `project.meta.json` 与各角色 `sprite.json` / `code.scratchdsl`。
+2. 前端通过 `assetBaseUrl` 加载造型与音频，向 `scratch-vm` 注入规范化 `projectJson`。
+3. 用户编辑后保存，前端调用 `project_save`；Rust 宿主经 `oneblock-ir` 执行确定性序列化、孤儿资产 GC 与原子落盘，并返回最新 `contentHash`。
+
+### 6.2 AI 修改与检查点回滚
+
+1. 前端通过 `liunium_status` 获取本地 `127.0.0.1` 端点与临时令牌。
+2. 发起任务前，宿主/Sidecar 自动调用 `checkpoint_create` 记录工作区 manifest SHA-256。
+3. `LiuniumAgent` 经 SSE 推送 `tool_start` / `tool_end`；涉及写入或扩展执行前推送 `approval_required`。
+4. 若用户拒绝或验证未通过，前端调用 `checkpoint_rollback` 并携带 `expectedSha256`，宿主校验哈希匹配后执行原子恢复。
