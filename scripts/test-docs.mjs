@@ -74,8 +74,10 @@ for (const relPath of EXPECTED_DOCS) {
   }
 
   if (relPath === 'index.md') {
-    if (!/layout:\s*home/.test(content) || !/hero:/.test(content)) {
-      errors.push('首页 docs/index.md 缺少 home 布局或 hero 配置')
+    const isCustomPage = /layout:\s*page/.test(content) && /<AgentWarpHome\s*\/>/.test(content)
+    const isHomeHero = /layout:\s*home/.test(content) && /hero:/.test(content)
+    if (!isCustomPage && !isHomeHero) {
+      errors.push('首页 docs/index.md 缺少定制首页组件 (<AgentWarpHome />) 或 home 布局配置')
     }
   } else {
     const body = content.replace(/^---[\s\S]*?---\s*/, '')

@@ -1,54 +1,55 @@
 /* ============================================================
-   AgentWarp 文档站 · 视觉系统 v2
-   冷玉 / 曜石 / 静谧紫蓝 —— 对齐桌面端 Dark/Light Modern 体系
+   AgentWarp 文档站 · 完整视觉系统 v3
+   设计基调：精密工程工作台（Studio Alabaster / Obsidian IDE）
    ============================================================ */
 
 :root {
-  /* 表面与层级 */
-  --aw-bg: #f6f7fa;
-  --aw-bg-2: #eef0f5;
-  --aw-bg-3: #e4e7f0;
-  --aw-card: #ffffff;
+  /* 表面层级（暖灰白制图纸质感，摒弃刺眼纯白） */
+  --aw-bg: #f4f3ef;
+  --aw-bg-2: #eae8e1;
+  --aw-bg-3: #e0ddd4;
+  --aw-card: #faf9f6;
 
   /* 文本层级 */
-  --aw-ink: #16181d;
-  --aw-ink-2: #4b5262;
-  --aw-ink-3: #7c8496;
+  --aw-ink: #121417;
+  --aw-ink-2: #434954;
+  --aw-ink-3: #6d7482;
 
-  /* 线条与边界 */
-  --aw-line: #e2e5ee;
-  --aw-line-2: #cfd5e3;
+  /* 结构细线 */
+  --aw-line: #dedbd2;
+  --aw-line-2: #c7c3b8;
 
-  /* 品牌强调：静谧紫蓝 + VS Code 交互蓝 */
-  --aw-brand: #5e4ae3;
-  --aw-brand-2: #6f5df0;
-  --aw-brand-deep: #4835c6;
-  --aw-brand-soft: rgba(94, 74, 227, 0.1);
-  --aw-accent: #0078d4;
-  --aw-green: #1f885b;
-  --aw-amber: #b36b00;
-  --aw-red: #c93b3b;
+  /* 品牌强调色：精密靛蓝 + 工程青蓝 + 阶段语义色 */
+  --aw-brand: #4338ca;
+  --aw-brand-2: #4f46e5;
+  --aw-brand-deep: #312e81;
+  --aw-brand-soft: rgb(67 56 202 / 0.1);
+  --aw-cyan: #0284c7;
+  --aw-emerald: #059669;
+  --aw-amber: #d97706;
+  --aw-rose: #e11d48;
+  --aw-accent: var(--aw-cyan);
+  --aw-green: var(--aw-emerald);
+  --aw-red: var(--aw-rose);
 
   /* 字体栈 */
   --aw-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
   --aw-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "HarmonyOS Sans SC", system-ui, sans-serif;
   --aw-mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", ui-monospace, Consolas, monospace;
 
-  /* 双层阴影：贴近锐边 + 远处柔光 */
-  --sh-1: 0 1px 2px rgb(16 24 40 / 0.05), 0 4px 12px -6px rgb(16 24 40 / 0.08);
-  --sh-2: 0 2px 6px rgb(16 24 40 / 0.06), 0 14px 28px -16px rgb(16 24 40 / 0.16);
-  --sh-3: 0 6px 14px rgb(16 24 40 / 0.08), 0 28px 56px -28px rgb(16 24 40 / 0.24);
-  --sh-inset: inset 0 1px 0 rgb(255 255 255 / 0.85);
+  /* 双层阴影：近处锐边 + 远处柔影 */
+  --sh-1: 0 1px 2px rgb(18 20 23 / 0.05), 0 4px 12px -6px rgb(18 20 23 / 0.08);
+  --sh-2: 0 2px 6px rgb(18 20 23 / 0.06), 0 14px 28px -16px rgb(18 20 23 / 0.16);
+  --sh-3: 0 6px 14px rgb(18 20 23 / 0.08), 0 28px 56px -28px rgb(18 20 23 / 0.24);
+  --sh-inset: inset 0 1px 0 rgb(255 255 255 / 0.72);
 
-  /* 缓动 */
-  --ease: cubic-bezier(0.22, 0.68, 0.22, 1);
-  --ease-out: cubic-bezier(0.16, 0.84, 0.28, 1);
+  /* 统一动效曲线 */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* 桥接 VitePress 原生变量 */
-  --vp-c-brand-1: var(--aw-brand);
-  --vp-c-brand-2: var(--aw-brand-2);
-  --vp-c-brand-3: var(--aw-brand-deep);
-  --vp-c-brand-soft: var(--aw-brand-soft);
+  /* 桥接 VitePress 核心变量 */
+  --vp-font-family-base: var(--aw-sans);
+  --vp-font-family-mono: var(--aw-mono);
 
   --vp-c-bg: var(--aw-bg);
   --vp-c-bg-alt: var(--aw-bg-2);
@@ -63,96 +64,109 @@
   --vp-c-border: var(--aw-line-2);
   --vp-c-gutter: var(--aw-line);
 
-  --vp-font-family-base: var(--aw-sans);
-  --vp-font-family-mono: var(--aw-mono);
-
-  --vp-nav-height: 68px;
-  --vp-nav-logo-height: 32px;
-  --vp-layout-max-width: 1460px;
-  --vp-sidebar-width: 280px;
-}
-
-.dark {
-  --aw-bg: #111216;
-  --aw-bg-2: #181a20;
-  --aw-bg-3: #20232b;
-  --aw-card: #1a1c23;
-
-  --aw-ink: #f1f3f8;
-  --aw-ink-2: #b4bac8;
-  --aw-ink-3: #7d8597;
-
-  --aw-line: #272b36;
-  --aw-line-2: #363c4b;
-
-  --aw-brand: #9c8fff;
-  --aw-brand-2: #b4a9ff;
-  --aw-brand-deep: #7c6cf5;
-  --aw-brand-soft: rgba(156, 143, 255, 0.14);
-  --aw-accent: #4aa3ff;
-  --aw-green: #4cc38a;
-  --aw-amber: #e5a93c;
-  --aw-red: #f27474;
-
-  --sh-1: 0 1px 2px rgb(0 0 0 / 0.36), 0 4px 12px -6px rgb(0 0 0 / 0.48);
-  --sh-2: 0 2px 6px rgb(0 0 0 / 0.42), 0 16px 32px -18px rgb(0 0 0 / 0.68);
-  --sh-3: 0 6px 16px rgb(0 0 0 / 0.48), 0 32px 64px -30px rgb(0 0 0 / 0.82);
-  --sh-inset: inset 0 1px 0 rgb(255 255 255 / 0.06);
-
   --vp-c-brand-1: var(--aw-brand);
   --vp-c-brand-2: var(--aw-brand-2);
   --vp-c-brand-3: var(--aw-brand-deep);
   --vp-c-brand-soft: var(--aw-brand-soft);
+
+  --vp-nav-bg-color: transparent;
+  --vp-local-nav-bg-color: var(--aw-bg);
+  --vp-sidebar-bg-color: transparent;
+  --vp-code-block-bg: #eceae3;
+  --vp-code-tab-bg: #e3e0d7;
+  --vp-code-line-highlight-color: rgb(67 56 202 / 0.08);
+  --vp-code-copy-code-bg: var(--aw-card);
+  --vp-code-copy-code-hover-bg: var(--aw-bg-2);
+
+  --vp-custom-block-info-bg: color-mix(in srgb, var(--aw-cyan) 7%, var(--aw-card));
+  --vp-custom-block-info-border: color-mix(in srgb, var(--aw-cyan) 28%, var(--aw-line));
+  --vp-custom-block-tip-bg: color-mix(in srgb, var(--aw-emerald) 7%, var(--aw-card));
+  --vp-custom-block-tip-border: color-mix(in srgb, var(--aw-emerald) 28%, var(--aw-line));
+  --vp-custom-block-warning-bg: color-mix(in srgb, var(--aw-amber) 8%, var(--aw-card));
+  --vp-custom-block-warning-border: color-mix(in srgb, var(--aw-amber) 30%, var(--aw-line));
+  --vp-custom-block-danger-bg: color-mix(in srgb, var(--aw-rose) 8%, var(--aw-card));
+  --vp-custom-block-danger-border: color-mix(in srgb, var(--aw-rose) 30%, var(--aw-line));
 }
 
+.dark {
+  /* 曜石暗色工作台 */
+  --aw-bg: #0d0f13;
+  --aw-bg-2: #13161c;
+  --aw-bg-3: #1a1e26;
+  --aw-card: #161a22;
+
+  --aw-ink: #eef0f4;
+  --aw-ink-2: #a3acb9;
+  --aw-ink-3: #6c7585;
+
+  --aw-line: #232834;
+  --aw-line-2: #313849;
+
+  --aw-brand: #818cf8;
+  --aw-brand-2: #a5b4fc;
+  --aw-brand-deep: #6366f1;
+  --aw-brand-soft: rgb(129 140 248 / 0.14);
+  --aw-cyan: #38bdf8;
+  --aw-emerald: #34d399;
+  --aw-amber: #fbbf24;
+  --aw-rose: #fb7185;
+
+  --sh-1: 0 1px 2px rgb(0 0 0 / 0.38), 0 4px 12px -6px rgb(0 0 0 / 0.48);
+  --sh-2: 0 3px 8px rgb(0 0 0 / 0.44), 0 18px 34px -18px rgb(0 0 0 / 0.65);
+  --sh-3: 0 8px 18px rgb(0 0 0 / 0.54), 0 30px 64px -28px rgb(0 0 0 / 0.78);
+  --sh-inset: inset 0 1px 0 rgb(255 255 255 / 0.06);
+
+  --vp-code-block-bg: #12151c;
+  --vp-code-tab-bg: #181c25;
+  --vp-code-line-highlight-color: rgb(129 140 248 / 0.12);
+}
+
+/* 静态微距点阵烘焙到 html，零滚动合成开销 */
 html {
-  color-scheme: light;
-  scroll-behavior: smooth;
   background-color: var(--aw-bg);
-  /* 极低对比微网格烘入背景层，避免 fixed 滤镜在滚动时重绘 */
-  background-image: radial-gradient(color-mix(in srgb, var(--aw-line-2) 48%, transparent) 1px, transparent 1px);
-  background-size: 28px 28px;
-  background-attachment: scroll;
+  background-image:
+    radial-gradient(rgb(18 20 23 / 0.045) 1px, transparent 1px);
+  background-size: 24px 24px;
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
+.dark html,
 html.dark {
-  color-scheme: dark;
-  background-color: var(--aw-bg);
-  background-image: radial-gradient(color-mix(in srgb, var(--aw-line-2) 34%, transparent) 1px, transparent 1px);
+  background-image:
+    radial-gradient(rgb(255 255 255 / 0.032) 1px, transparent 1px);
 }
 
 body {
   background: transparent;
   color: var(--aw-ink);
-  -webkit-font-smoothing: antialiased;
+  font-family: var(--aw-sans);
   text-rendering: optimizeLegibility;
-}
-
-/* 顶部极克制的环境漫射光，仅一层 pointer-events: none */
-body::after {
-  content: "";
-  position: fixed;
-  z-index: 0;
-  top: -280px;
-  left: 50%;
-  width: min(1120px, 120vw);
-  height: 540px;
-  transform: translateX(-50%);
-  pointer-events: none;
-  background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--aw-brand) 9%, transparent), transparent 68%);
-}
-
-.dark body::after {
-  background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--aw-brand) 12%, transparent), transparent 68%);
-}
-
-#app,
-.Layout {
-  position: relative;
-  z-index: 1;
 }
 
 ::selection {
   background: color-mix(in srgb, var(--aw-brand) 22%, transparent);
   color: var(--aw-ink);
+}
+
+/* 细滚动条 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--aw-ink-3) 34%, transparent);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--aw-ink-3) 58%, transparent);
 }

@@ -1,28 +1,28 @@
-import { defineComponent, h } from 'vue'
-import type { Theme } from 'vitepress'
 import DefaultTheme from 'vitepress/theme'
-// 样式按区域拆分，import 顺序即层叠顺序，responsive.css 保持最后
+import type { Theme } from 'vitepress'
+import { h } from 'vue'
+import ReadingProgress from './ReadingProgress.vue'
+import AgentWarpHome from './AgentWarpHome.vue'
+import PlainCard from './components/PlainCard.vue'
+
+// 严格按层叠顺序导入，responsive.css 必须位于最末位
 import './base.css'
 import './chrome.css'
 import './doc.css'
 import './home.css'
 import './responsive.css'
-import PlainCard from './components/PlainCard.vue'
-import ReadingProgress from './ReadingProgress.vue'
 
-const Layout = defineComponent({
-  setup() {
-    return () =>
-      h(DefaultTheme.Layout, null, {
-        'layout-top': () => h(ReadingProgress)
-      })
-  }
-})
-
-export default {
+const theme: Theme = {
   extends: DefaultTheme,
-  Layout,
+  Layout() {
+    return h(DefaultTheme.Layout, null, {
+      'layout-top': () => h(ReadingProgress)
+    })
+  },
   enhanceApp({ app }) {
+    app.component('AgentWarpHome', AgentWarpHome)
     app.component('PlainCard', PlainCard)
   }
-} satisfies Theme
+}
+
+export default theme

@@ -1,104 +1,1043 @@
 /* ============================================================
-   首页 Hero、特性卡片与阅读指引
+   AgentWarp 定制首页样式（配合 layout: page 与 AgentWarpHome.vue）
    ============================================================ */
 
-.VPHomeHero .name {
-  font-family: var(--aw-display);
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  color: var(--aw-ink);
-  -webkit-text-fill-color: currentColor;
-  background: none;
+.VPPage:has(.aw-home),
+.VPDoc:has(.aw-home) {
+  padding: 0;
 }
 
-.VPHomeHero .text {
-  font-family: var(--aw-display);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  color: var(--aw-ink);
+.aw-home {
+  position: relative;
+  overflow: hidden;
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 88px 32px 112px;
 }
 
-.VPHomeHero .tagline {
+/* 工程蓝图细网格 + 径向羽化 */
+.aw-grid {
+  position: absolute;
+  z-index: 0;
+  inset: -40px -10vw;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--aw-line-2) 38%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--aw-line-2) 38%, transparent) 1px, transparent 1px);
+  background-size: 84px 84px;
+  mask-image: radial-gradient(ellipse 64% 48% at 50% 16%, #000 10%, transparent 74%);
+  -webkit-mask-image: radial-gradient(ellipse 64% 48% at 50% 16%, #000 10%, transparent 74%);
+  opacity: 0.58;
+}
+
+/* 跟随鼠标的环境光（Teleport 至 body，避免被版心裁切） */
+.aw-glow {
+  position: fixed;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: 920px;
+  height: 920px;
+  margin: -460px 0 0 -460px;
+  pointer-events: none;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, rgb(67 56 202 / 0.095), transparent 42%),
+    radial-gradient(circle at 50% 50%, rgb(2 132 199 / 0.075), transparent 64%);
+  opacity: 0;
+  transition: opacity 0.7s var(--ease);
+  will-change: transform;
+  transform: translate3d(-2000px, -2000px, 0);
+}
+
+.dark .aw-glow {
+  background:
+    radial-gradient(circle at 50% 50%, rgb(129 140 248 / 0.11), transparent 44%),
+    radial-gradient(circle at 50% 50%, rgb(56 189 248 / 0.07), transparent 66%);
+}
+
+.aw-glow.is-on {
+  opacity: 1;
+}
+
+/* 巨型底纹水印 */
+.aw-watermark {
+  position: absolute;
+  z-index: 0;
+  top: -54px;
+  right: -2%;
+  color: var(--aw-ink);
+  font-family: var(--aw-display);
+  font-size: clamp(240px, 30vw, 440px);
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  line-height: 0.92;
+  opacity: 0.036;
+  pointer-events: none;
+  user-select: none;
+  transform: rotate(-3deg);
+}
+
+.dark .aw-watermark {
+  opacity: 0.045;
+}
+
+/* 右侧竖排工程书脊 */
+.aw-spine {
+  position: absolute;
+  z-index: 1;
+  top: 102px;
+  right: 10px;
+  margin: 0;
+  color: var(--aw-ink-3);
+  font-family: var(--aw-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.34em;
+  writing-mode: vertical-rl;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.85;
+}
+
+/* ---------- 首屏 Hero ---------- */
+
+.aw-hero {
+  position: relative;
+  z-index: 1;
+}
+
+.aw-eyebrow {
+  display: flex;
+  align-items: center;
+  margin: 0;
   color: var(--aw-ink-2);
-  font-size: 18px;
-  line-height: 1.65;
+  font-family: var(--aw-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
 }
 
-.VPHomeHero .image-bg {
-  background: radial-gradient(circle, color-mix(in srgb, var(--aw-brand) 22%, transparent), transparent 68%);
-  filter: blur(44px);
+.aw-eyebrow-mark {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  margin-right: 12px;
+  border: 1.5px solid var(--aw-brand);
+  border-radius: 3px;
+  flex: none;
 }
 
-.VPHomeHero .VPImage {
-  filter: drop-shadow(0 16px 32px rgb(16 24 40 / 0.16));
-  transition: transform 0.45s var(--ease);
+.aw-eyebrow-mark::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 1px;
+  background: var(--aw-brand);
 }
 
-.dark .VPHomeHero .VPImage {
-  filter: drop-shadow(0 20px 38px rgb(0 0 0 / 0.65));
+.aw-eyebrow::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-left: 20px;
+  background: linear-gradient(90deg, var(--aw-line-2), transparent 80%);
 }
 
-.VPHomeHero .VPImage:hover {
-  transform: translateY(-4px) scale(1.02);
+.aw-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  gap: 36px 48px;
+  align-items: end;
+  margin-top: 38px;
 }
 
-/* 按钮 */
-.VPHomeHero .VPButton {
-  border-radius: 999px;
+.aw-hero-title {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  min-width: 0;
+}
+
+.aw-title-stack {
+  min-width: 0;
+}
+
+.aw-hero-title h1 {
+  margin: 0;
+  color: var(--aw-ink);
+  font-family: var(--aw-display);
+  font-size: clamp(48px, 6.4vw, 88px);
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+  white-space: nowrap;
+}
+
+.aw-hero-title h1 span {
+  display: inline-block;
+  animation: aw-char-in 0.72s var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 42ms + 60ms);
+}
+
+@keyframes aw-char-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px) rotate(1.2deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.aw-hero-sub {
+  margin: 16px 0 0;
+  color: var(--aw-ink-2);
+  font-family: var(--aw-display);
+  font-size: clamp(17px, 2vw, 22px);
   font-weight: 600;
-  transition: transform 0.24s var(--ease), box-shadow 0.24s var(--ease), background-color 0.24s var(--ease), border-color 0.24s var(--ease);
+  letter-spacing: -0.01em;
+  line-height: 1.4;
 }
 
-.VPHomeHero .VPButton.brand {
+/* 3D 视差徽章 */
+.aw-badge-wrap {
+  display: inline-flex;
+  flex: none;
+  margin-bottom: 42px;
+  perspective: 620px;
+  animation: aw-badge-in 0.95s var(--ease-out) backwards;
+  animation-delay: 0.36s;
+}
+
+.aw-badge3d {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--aw-brand) 36%, var(--aw-line-2));
+  background: linear-gradient(155deg, var(--aw-card), var(--aw-bg-2));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.75),
+    inset 0 -3px 8px rgb(18 20 23 / 0.08),
+    0 2px 0 color-mix(in srgb, var(--aw-brand) 24%, var(--aw-line-2)),
+    0 12px 24px -10px rgb(67 56 202 / 0.28);
+  transform: rotate(-3deg);
+  transform-style: preserve-3d;
+  transition: transform 0.45s var(--ease-out);
+}
+
+.dark .aw-badge3d {
+  background: linear-gradient(155deg, #212636, #131620);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    inset 0 -3px 10px rgb(0 0 0 / 0.55),
+    0 2px 0 #090b10,
+    0 14px 28px -10px rgb(0 0 0 / 0.75);
+}
+
+.aw-badge3d::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--aw-brand) 22%, transparent);
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.aw-badge3d img {
+  position: relative;
+  z-index: 1;
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  object-fit: contain;
+}
+
+@keyframes aw-badge-in {
+  from {
+    opacity: 0;
+    transform: rotate(-14deg) scale(0.76) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-3deg) scale(1);
+  }
+}
+
+.aw-hero-side {
+  padding-bottom: 4px;
+}
+
+.aw-hero-desc {
+  margin: 0;
+  color: var(--aw-ink-2);
+  font-size: 15.5px;
+  line-height: 1.92;
+}
+
+.aw-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.aw-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  transition:
+    transform 0.3s var(--ease),
+    background 0.3s var(--ease),
+    border-color 0.3s var(--ease),
+    color 0.3s var(--ease),
+    box-shadow 0.3s var(--ease);
+}
+
+.aw-btn .arr {
+  transition: transform 0.3s var(--ease);
+}
+
+.aw-btn:hover .arr {
+  transform: translateX(4px);
+}
+
+.aw-btn-primary {
+  border-color: var(--aw-ink);
+  background: var(--aw-ink);
+  color: var(--aw-bg);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 10px 20px -14px rgb(18 20 23 / 0.72);
+}
+
+.aw-btn-primary::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -65%;
+  width: 42%;
+  height: 100%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.22), transparent);
+  transform: skewX(-18deg);
+  transition: left 0.55s var(--ease);
+}
+
+.aw-btn-primary:hover {
   border-color: var(--aw-brand);
   background: var(--aw-brand);
   color: #ffffff;
-  box-shadow: var(--sh-1), 0 8px 20px -10px color-mix(in srgb, var(--aw-brand) 65%, transparent);
+  box-shadow: 0 16px 30px -14px rgb(67 56 202 / 0.55);
+  transform: translateY(-2px);
 }
 
-.VPHomeHero .VPButton.brand:hover {
-  background: var(--aw-brand-2);
-  border-color: var(--aw-brand-2);
-  transform: translateY(-1px);
-  box-shadow: var(--sh-2), 0 12px 24px -10px color-mix(in srgb, var(--aw-brand) 70%, transparent);
+.aw-btn-primary:hover::after {
+  left: 125%;
 }
 
-.VPHomeHero .VPButton.alt {
+.dark .aw-btn-primary {
+  border-color: var(--aw-brand-deep);
+  background: linear-gradient(180deg, #6366f1, #4338ca);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    0 12px 24px -12px rgb(0 0 0 / 0.75);
+}
+
+.dark .aw-btn-primary:hover {
+  border-color: var(--aw-brand);
+  background: linear-gradient(180deg, #818cf8, #4f46e5);
+}
+
+.aw-btn-ghost {
   border-color: var(--aw-line-2);
-  background: color-mix(in srgb, var(--aw-card) 86%, transparent);
+  background: color-mix(in srgb, var(--aw-card) 64%, transparent);
   color: var(--aw-ink);
-  box-shadow: var(--sh-1), var(--sh-inset);
+  box-shadow: var(--sh-inset);
 }
 
-.VPHomeHero .VPButton.alt:hover {
+.aw-btn-ghost:hover {
+  border-color: var(--aw-ink);
+  background: var(--aw-card);
+  box-shadow: var(--sh-2);
+  transform: translateY(-2px);
+}
+
+.dark .aw-btn-ghost {
+  background: color-mix(in srgb, #ffffff 5%, transparent);
+}
+
+.dark .aw-btn-ghost:hover {
+  border-color: var(--aw-brand);
+  background: color-mix(in srgb, #ffffff 9%, transparent);
+}
+
+.aw-btn-text {
+  padding: 8px 2px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--aw-line-2);
+  color: var(--aw-ink-2);
+}
+
+.aw-btn-text:hover {
+  border-bottom-color: var(--aw-brand);
+  color: var(--aw-brand);
+}
+
+/* 台账式关键指标条 */
+.aw-facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 68px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--aw-line-2);
+  counter-reset: fact;
+}
+
+.aw-facts > div {
+  position: relative;
+  padding: 20px 18px 0 0;
+  counter-increment: fact;
+}
+
+.aw-facts > div + div {
+  padding-left: 22px;
+  border-left: 1px solid var(--aw-line);
+}
+
+.aw-facts > div::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--aw-brand), var(--aw-cyan));
+  transition: width 0.45s var(--ease);
+}
+
+.aw-facts > div:hover::after {
+  width: 48px;
+}
+
+.aw-facts dt {
+  color: var(--aw-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.aw-facts dt::after {
+  content: "0" counter(fact);
+  margin-left: 8px;
+  color: var(--aw-line-2);
+  font-family: var(--aw-mono);
+  font-size: 10px;
+  transition: color 0.35s var(--ease);
+}
+
+.aw-facts > div:hover dt::after {
+  color: var(--aw-brand);
+}
+
+.aw-facts dd {
+  margin: 8px 0 0;
+  color: var(--aw-ink);
+  font-family: var(--aw-display);
+  font-size: 23px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 章节通用头部 ---------- */
+
+.aw-section {
+  position: relative;
+  z-index: 1;
+  margin-top: 96px;
+}
+
+.aw-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--aw-ink);
+}
+
+.aw-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  color: var(--aw-brand);
+  font-family: var(--aw-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+
+.aw-sec-no {
+  display: grid;
+  width: 24px;
+  height: 20px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--aw-brand) 48%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--aw-brand) 9%, transparent);
+  font-family: var(--aw-mono);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.aw-section-head h2 {
+  margin: 0;
+  color: var(--aw-ink);
+  font-family: var(--aw-display);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.aw-head-note {
+  margin: 0 0 3px;
+  color: var(--aw-ink-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.aw-head-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--aw-line-2);
+  text-decoration: none;
+  transition: color 0.3s var(--ease), border-color 0.3s var(--ease);
+}
+
+.aw-head-link span {
+  transition: transform 0.3s var(--ease);
+}
+
+.aw-head-link:hover {
   border-color: var(--aw-brand);
   color: var(--aw-brand);
-  transform: translateY(-1px);
-  box-shadow: var(--sh-2);
 }
 
-/* 特性卡片 */
-.VPHomeFeatures .VPFeature {
-  border: 1px solid var(--aw-line);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--aw-card) 92%, transparent);
-  box-shadow: var(--sh-1), var(--sh-inset);
-  transition: transform 0.28s var(--ease), border-color 0.28s var(--ease), box-shadow 0.28s var(--ease);
+.aw-head-link:hover span {
+  transform: translateX(3px);
 }
 
-.VPHomeFeatures .VPFeature:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--aw-brand) 38%, var(--aw-line-2));
-  box-shadow: var(--sh-2);
+/* ---------- 01 四大核心维度（横向交互行） ---------- */
+
+.aw-track-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.VPHomeFeatures .VPFeature .title {
+.aw-track-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 28px;
+  padding: 26px 18px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--aw-line);
   color: var(--aw-ink);
-  font-weight: 650;
-  letter-spacing: -0.015em;
+  text-decoration: none;
+  transition: background 0.35s var(--ease);
 }
 
-.VPHomeFeatures .VPFeature .details {
+.aw-track-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--tr), color-mix(in srgb, var(--tr) 35%, transparent));
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 0.4s var(--ease);
+}
+
+.aw-track-row::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: -6%;
+  width: 340px;
+  height: 220px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--tr) 15%, transparent), transparent 68%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s var(--ease);
+}
+
+.aw-track-row:hover {
+  background: color-mix(in srgb, var(--aw-bg-2) 72%, transparent);
+}
+
+.tr-meta,
+.tr-body {
+  position: relative;
+  z-index: 1;
+  transition: transform 0.36s var(--ease);
+}
+
+.aw-track-row:hover .tr-meta,
+.aw-track-row:hover .tr-body {
+  transform: translateX(8px);
+}
+
+.aw-track-row:hover::before {
+  transform: scaleY(1);
+}
+
+.aw-track-row:hover::after {
+  opacity: 1;
+}
+
+.tr-brand { --tr: var(--aw-brand); }
+.tr-cyan { --tr: var(--aw-cyan); }
+.tr-emerald { --tr: var(--aw-emerald); }
+.tr-amber { --tr: var(--aw-amber); }
+
+.tr-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.tr-code {
+  padding: 3px 10px;
+  border: 1px solid var(--tr);
+  border-radius: 3px;
+  color: var(--tr);
+  font-family: var(--aw-mono);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  transition: background 0.3s var(--ease), color 0.3s var(--ease);
+}
+
+.aw-track-row:hover .tr-code {
+  background: var(--tr);
+  color: var(--aw-bg);
+}
+
+.tr-stage {
+  color: var(--aw-ink-3);
+  font-family: var(--aw-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+}
+
+.tr-body strong {
+  display: block;
+  color: var(--aw-ink);
+  font-family: var(--aw-display);
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  transition: color 0.3s var(--ease);
+}
+
+.aw-track-row:hover .tr-body strong {
+  color: var(--tr);
+}
+
+.tr-body em {
+  display: block;
+  margin-top: 7px;
   color: var(--aw-ink-2);
+  font-size: 14px;
+  font-style: normal;
   line-height: 1.72;
+}
+
+.tr-arr {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  justify-self: end;
+  border: 1px solid var(--aw-line-2);
+  border-radius: 50%;
+  color: var(--aw-ink-3);
+  transition:
+    transform 0.35s var(--ease),
+    color 0.35s var(--ease),
+    border-color 0.35s var(--ease),
+    background 0.35s var(--ease);
+}
+
+.aw-track-row:hover .tr-arr {
+  border-color: var(--tr);
+  background: color-mix(in srgb, var(--tr) 11%, transparent);
+  color: var(--tr);
+  transform: translateX(4px);
+}
+
+/* ---------- 02 十步使用时间线（横向滚动卷轴） ---------- */
+
+.aw-step-strip {
+  display: flex;
+  gap: 14px;
+  margin-top: 26px;
+  padding: 6px 2px 16px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, #000 0, #000 94%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 94%, transparent 100%);
+}
+
+.aw-step-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.aw-step-card {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 212px;
+  min-height: 174px;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--aw-line);
+  border-radius: 12px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--aw-card) 94%, transparent),
+    color-mix(in srgb, var(--aw-bg-2) 68%, transparent)
+  );
+  box-shadow: var(--sh-1), var(--sh-inset);
+  color: var(--aw-ink);
+  text-decoration: none;
+  scroll-snap-align: start;
+  transition:
+    transform 0.36s var(--ease),
+    border-color 0.36s var(--ease),
+    box-shadow 0.36s var(--ease);
+}
+
+.aw-step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.aw-step-no {
+  color: var(--aw-brand);
+  font-family: var(--aw-mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.aw-step-tag {
+  padding: 2px 8px;
+  border: 1px solid var(--aw-line);
+  border-radius: 999px;
+  background: var(--aw-bg);
+  color: var(--aw-ink-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.aw-step-card strong {
+  color: var(--aw-ink);
+  font-family: var(--aw-display);
+  font-size: 15.5px;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.aw-step-card p {
+  margin: 8px 0 0;
+  color: var(--aw-ink-2);
+  font-size: 12.8px;
+  line-height: 1.62;
+}
+
+.aw-step-go {
+  margin-top: auto;
+  padding-top: 14px;
+  color: var(--aw-ink-3);
+  font-family: var(--aw-mono);
+  font-size: 11.5px;
+  transition: color 0.3s var(--ease), transform 0.3s var(--ease);
+}
+
+.aw-step-card:hover {
+  z-index: 2;
+  border-color: color-mix(in srgb, var(--aw-brand) 48%, var(--aw-line-2));
+  box-shadow: var(--sh-3);
+  transform: translateY(-5px);
+}
+
+.aw-step-card:hover .aw-step-go {
+  color: var(--aw-brand);
+  transform: translateX(3px);
+}
+
+.aw-step-more {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  width: 170px;
+  padding: 18px;
+  border: 1px dashed var(--aw-line-2);
+  border-radius: 12px;
+  color: var(--aw-ink-2);
+  text-decoration: none;
+  transition: border-color 0.3s var(--ease), color 0.3s var(--ease), background 0.3s var(--ease);
+}
+
+.aw-step-more b {
+  color: var(--aw-ink);
+  font-family: var(--aw-display);
+  font-size: 15.5px;
+  font-weight: 750;
+}
+
+.aw-step-more span {
+  font-family: var(--aw-mono);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.aw-step-more:hover {
+  border-color: var(--aw-brand);
+  background: color-mix(in srgb, var(--aw-brand) 6%, transparent);
+  color: var(--aw-brand);
+}
+
+/* ---------- 03 工程规范四门入口 + 快捷条 ---------- */
+
+.aw-doors-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.aw-door {
+  position: relative;
+  display: flex;
+  min-height: 178px;
+  flex-direction: column;
+  padding: 22px;
+  overflow: hidden;
+  border: 1px solid var(--aw-line);
+  border-radius: 12px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--aw-card) 94%, transparent),
+    color-mix(in srgb, var(--aw-bg-2) 68%, transparent)
+  );
+  color: var(--aw-ink);
+  text-decoration: none;
+  box-shadow: var(--sh-1), var(--sh-inset);
+  transition:
+    transform 0.38s var(--ease),
+    border-color 0.38s var(--ease),
+    box-shadow 0.38s var(--ease);
+}
+
+.aw-door::after {
+  content: "";
+  position: absolute;
+  top: -58px;
+  right: -58px;
+  width: 156px;
+  height: 156px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--aw-brand) 18%, transparent), transparent 66%);
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 0.45s var(--ease), transform 0.45s var(--ease);
+}
+
+.aw-door .no {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  color: var(--aw-line-2);
+  font-family: var(--aw-mono);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  transition: color 0.35s var(--ease), transform 0.35s var(--ease);
+}
+
+.aw-door strong {
+  margin-top: auto;
+  padding-top: 42px;
+  font-family: var(--aw-display);
+  font-size: 17.5px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.aw-door small {
+  margin-top: 8px;
+  color: var(--aw-ink-2);
+  font-size: 13px;
+  line-height: 1.68;
+}
+
+.aw-door::before {
+  content: "→";
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  color: var(--aw-ink-3);
+  font-size: 14px;
+  opacity: 0.35;
+  transition: opacity 0.35s var(--ease), transform 0.35s var(--ease), color 0.35s var(--ease);
+}
+
+.aw-door:hover {
+  border-color: color-mix(in srgb, var(--aw-brand) 48%, var(--aw-line-2));
+  box-shadow: var(--sh-3);
+  transform: translateY(-5px);
+}
+
+.aw-door:hover::before {
+  color: var(--aw-brand);
+  opacity: 1;
+  transform: translateX(3px);
+}
+
+.aw-door:hover::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.aw-door:hover .no {
+  color: var(--aw-brand);
+  transform: translateY(-2px);
+}
+
+/* 其余规范快捷索引条 */
+.aw-spec-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.aw-spec-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--aw-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--aw-card) 75%, transparent);
+  color: var(--aw-ink-2);
+  font-size: 13px;
+  text-decoration: none;
+  transition: border-color 0.25s var(--ease), color 0.25s var(--ease), transform 0.25s var(--ease), background 0.25s var(--ease);
+}
+
+.aw-spec-chip i {
+  color: var(--aw-brand);
+  font-family: var(--aw-mono);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.aw-spec-chip:hover {
+  border-color: color-mix(in srgb, var(--aw-brand) 45%, var(--aw-line-2));
+  background: var(--aw-card);
+  color: var(--aw-ink);
+  transform: translateY(-1px);
+}
+
+/* ---------- 卷尾声明 ---------- */
+
+.aw-colophon {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 96px 0 0;
+  color: var(--aw-ink-3);
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+.aw-colophon::before,
+.aw-colophon::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, var(--aw-line-2), transparent);
+}
+
+/* ---------- 进场与滚动渐显 ---------- */
+
+.rise {
+  opacity: 0;
+  transform: translateY(16px);
+  animation: aw-rise 0.85s var(--ease-out) forwards;
+}
+
+.rise.d1 { animation-delay: 0.08s; }
+.rise.d2 { animation-delay: 0.18s; }
+.rise.d3 { animation-delay: 0.28s; }
+
+@keyframes aw-rise {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.76s var(--ease), transform 0.76s var(--ease-out);
+  transition-delay: var(--d, 0ms);
+}
+
+[data-reveal].revealed {
+  opacity: 1;
+  transform: none;
 }
