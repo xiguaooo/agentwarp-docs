@@ -29,9 +29,9 @@ OneBlock 默认仅监听本机回环地址 `127.0.0.1`，默认端口为 `8765`�
 ```json
 // POST http://127.0.0.1:8765/oneblock/v1/project.get_meta
 {
-  "requestId": "req-001",
-  "scope": "read",
-  "params": {}
+  "action": "project.get_meta",
+  "params": {},
+  "echo": "req-001"
 }
 ```
 
@@ -69,9 +69,12 @@ OneBlock 通过点分命名空间组织所有动作（Action）与事件（Event
 
 ```json
 {
-  "type": "subscribe",
-  "scopes": ["read", "diff"],
-  "events": ["checkpoint.created", "vm.state_changed", "completion.suggest_ghost"]
+  "action": "event.subscribe",
+  "params": {
+    "types": ["project.changed", "diff.ready", "vm.started", "vm.stopped"],
+    "watch_variables": ["score"]
+  },
+  "echo": "sub-001"
 }
 ```
 
